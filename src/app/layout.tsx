@@ -13,9 +13,9 @@ const fontSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "RUS EDUCATION LOAN PORTAL | Enterprise Financial Hub",
+  title: "EDUCATION LOAN PORTAL | Enterprise Financial Hub",
   description:
-    "Production-ready RUS EDUCATION LOAN PORTAL with multi-branch isolation, server-side RBAC, and streamlined audit workflows.",
+    "Production-ready EDUCATION LOAN PORTAL with multi-branch isolation, server-side RBAC, and streamlined audit workflows.",
   icons: {
     icon: [
       { url: "/icon.png", type: "image/png" },

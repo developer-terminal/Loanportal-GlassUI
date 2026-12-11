@@ -22,11 +22,11 @@ interface PipelineChartProps {
 }
 
 export function PipelineChart({ data }: PipelineChartProps) {
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   if (!mounted) {
     return <div className="h-[220px] w-full animate-pulse rounded-2xl bg-black/5 dark:bg-white/5" />;

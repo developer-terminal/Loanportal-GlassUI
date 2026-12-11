@@ -227,7 +227,6 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
   },
   {
     timestamps: true,
-    strict: false,
   }
 );
 
@@ -247,8 +246,8 @@ LoanApplicationSchema.index({ loanAmount: -1, _id: -1 });
 LoanApplicationSchema.index({ branchId: 1, sdmId: 1 });
 
 // Ensure in Next.js dev server that the model is recompiled if schema fields change
-if (mongoose.models && mongoose.models.LoanApplication) {
-  delete (mongoose.models as any).LoanApplication;
+if (process.env.NODE_ENV !== "production" && mongoose.models && mongoose.models.LoanApplication) {
+  delete (mongoose.models as Record<string, unknown>).LoanApplication;
 }
 
 export const LoanApplication: Model<ILoanApplication> =

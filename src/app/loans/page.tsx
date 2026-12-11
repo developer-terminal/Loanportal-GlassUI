@@ -175,12 +175,10 @@ export default function LoansListPage() {
       .catch((err) => console.error("Failed to load branches:", err));
   }, [isAuthLoading, currentUser]);
 
-  // Sync branch filter for branch users
-  React.useEffect(() => {
-    if (currentUser?.role === "BRANCH_USER" && currentUser.branchId) {
-      setBranchFilter(currentUser.branchId);
-    }
-  }, [currentUser]);
+  const effectiveBranchFilter =
+    currentUser?.role === "BRANCH_USER" && currentUser.branchId
+      ? currentUser.branchId
+      : branchFilter;
 
   // 2. Fetch loans whenever debounced filters, pagination, or sorting change
   React.useEffect(() => {
@@ -199,7 +197,7 @@ export default function LoansListPage() {
         if (debouncedStudentName.trim()) params.set("studentName", debouncedStudentName.trim());
         if (debouncedContact.trim()) params.set("contactNumber", debouncedContact.trim());
         if (statusFilter) params.set("status", statusFilter);
-        if (branchFilter) params.set("branchId", branchFilter);
+        if (effectiveBranchFilter) params.set("branchId", effectiveBranchFilter);
         if (intakeMonthFilter) params.set("intakeMonth", intakeMonthFilter);
         if (intakeYearFilter) params.set("intakeYear", intakeYearFilter);
 
@@ -250,7 +248,7 @@ export default function LoansListPage() {
     debouncedStudentName,
     debouncedContact,
     statusFilter,
-    branchFilter,
+    effectiveBranchFilter,
     intakeMonthFilter,
     intakeYearFilter,
     dateRangeFilter,

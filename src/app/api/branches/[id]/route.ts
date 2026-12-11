@@ -128,6 +128,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const { user: currentSuperadmin } = authResult;
 
     const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid branch ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
     await connectToDatabase();
 
     const branch = await Branch.findById(id);
@@ -219,6 +225,12 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const { user: currentSuperadmin } = authResult;
 
     const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid branch ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
     await connectToDatabase();
 
     const branch = await Branch.findById(id);

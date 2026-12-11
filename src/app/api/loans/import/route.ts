@@ -155,10 +155,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (Buffer.byteLength(csvContent, "utf8") > 5 * 1024 * 1024) {
+      return NextResponse.json(
+        { success: false, error: "CSV file exceeds the 5MB maximum size limit" },
+        { status: 413 }
+      );
+    }
+
     const rawRows = parseCsv(csvContent);
     if (rawRows.length < 2) {
       return NextResponse.json(
         { success: false, error: "CSV must contain at least a header row and one data row" },
+        { status: 400 }
+      );
+    }
+
+    if (rawRows.length - 1 > 2000) {
+      return NextResponse.json(
+        { success: false, error: "CSV batch exceeds the maximum limit of 2,000 rows per import" },
         { status: 400 }
       );
     }
@@ -209,9 +223,23 @@ export async function POST(request: NextRequest) {
       branchNameMap.set(b.name.toLowerCase(), b);
     }
 
-    // Fetch existing SDM IDs to prevent collisions
+    // Query only SDM IDs present in this CSV batch to avoid loading the entire collection
+    const candidateSdmIds =
+      colIndices.sdmId !== -1
+        ? Array.from(
+            new Set(
+              rawRows
+                .slice(1)
+                .map((r) => (r[colIndices.sdmId] || "").trim())
+                .filter(Boolean)
+            )
+          )
+        : [];
+
     const existingSdmIds = new Set(
-      (await LoanApplication.find({}, { sdmId: 1 }).lean()).map((l) => l.sdmId)
+      candidateSdmIds.length > 0
+        ? (await LoanApplication.find({ sdmId: { $in: candidateSdmIds } }, { sdmId: 1 }).lean()).map((l) => l.sdmId)
+        : []
     );
 
     const validRows: Array<ParsedRow & { branchObjId: unknown }> = [];
@@ -395,6 +423,7 @@ export async function POST(request: NextRequest) {
           totalErrors: errors.length,
           batchSize: rawRows.length - 1,
         },
+        request,
       });
     }
 

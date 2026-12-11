@@ -54,7 +54,7 @@ export function MobileNav({
             <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white border border-border/70 p-0.5 shadow-sm overflow-hidden">
               <Image
                 src="/logo.png"
-                alt="RUS Education Logo"
+                alt="Education Loan Portal Logo"
                 width={36}
                 height={36}
                 className="h-full w-full object-contain"
@@ -62,7 +62,7 @@ export function MobileNav({
             </div>
             <div>
               <span className="text-xs font-bold tracking-tight text-foreground block leading-tight">
-                RUS EDUCATION LOAN PORTAL
+                EDUCATION LOAN PORTAL
               </span>
               <p className="text-[10px] text-muted-foreground uppercase tracking-wider mt-0.5">Enterprise</p>
             </div>

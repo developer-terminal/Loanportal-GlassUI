@@ -1,10 +1,60 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { Types } from "mongoose";
 import { connectToDatabase } from "@/lib/db";
 import { LoanApplication } from "@/models/LoanApplication";
+import { Branch } from "@/models/Branch";
 import { requireAuth } from "@/lib/auth";
 import { canViewLoan, validateLoanUpdatePermissions, hasPermission } from "@/lib/rbac";
 import { logAuditEvent } from "@/lib/audit";
+import { INDIAN_PHONE_REGEX, INDIAN_PINCODE_REGEX } from "@/lib/validations/loan";
+
+const WORKFLOW_STATUS_VALUES = [
+  "Logged in",
+  "In Process",
+  "Sanctioned",
+  "Disbursed",
+  "Deffered",
+  "No response",
+  "Rejected",
+  "Closed",
+  "Pending",
+  "Under Review",
+  "Approved",
+  "Completed",
+  "On Hold",
+] as const;
+
+const patchLoanSchema = z
+  .object({
+    sdmId: z.string().trim().min(2).max(50).optional(),
+    studentName: z.string().trim().min(2).max(120).optional(),
+    contactNumber: z.string().trim().regex(INDIAN_PHONE_REGEX, "Invalid 10-digit Indian mobile number").optional(),
+    email: z.string().trim().email("Invalid email address").toLowerCase().or(z.literal("")).optional(),
+    state: z.string().trim().max(100).optional(),
+    pincode: z.string().trim().regex(INDIAN_PINCODE_REGEX, "Invalid 6-digit Indian PIN code").or(z.literal("")).optional(),
+    residentialAddress: z.string().trim().max(500).optional(),
+    country: z.string().trim().min(2).max(80).optional(),
+    universityCollege: z.string().trim().max(150).optional(),
+    course: z.string().trim().min(2).max(100).optional(),
+    courseDuration: z.string().trim().max(50).optional(),
+    loanAmount: z.number().min(0, "Loan amount cannot be negative").max(100000000).optional(),
+    neetScore: z.number().int().min(0).max(720).nullable().optional(),
+    coApplicantRelation: z.string().trim().max(50).optional(),
+    coApplicantDetails: z.string().trim().max(1000).optional(),
+    parentName: z.string().trim().max(120).optional(),
+    cibilScore: z.number().min(0).max(900).nullable().optional(),
+    branchId: z.string().trim().optional(),
+    intakeMonth: z.string().trim().max(30).optional(),
+    intakeYear: z.number().int().min(2000).max(2100).optional(),
+    parentGuardianIncomeSource: z.string().trim().max(150).optional(),
+    currentStage: z.string().trim().min(1).max(100).optional(),
+    status: z.enum(WORKFLOW_STATUS_VALUES).optional(),
+    statusRemarks: z.string().trim().max(2000).optional(),
+    branchRemarks: z.string().trim().max(2000).optional(),
+    adminRemarks: z.string().trim().max(2000).optional(),
+  })
+  .strict();
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -17,6 +67,12 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const { user } = authResult;
 
     const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid loan application ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
 
     await connectToDatabase();
     const loan = await LoanApplication.findById(id)
@@ -84,7 +140,34 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const { user } = authResult;
 
     const { id } = await context.params;
-    const body = await request.json();
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid loan application ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
+
+    const rawBody = await request.json();
+    const normalizedBody = { ...rawBody };
+    if ("cibilScore" in normalizedBody && (normalizedBody.cibilScore === "" || normalizedBody.cibilScore === undefined)) {
+      normalizedBody.cibilScore = null;
+    } else if ("cibilScore" in normalizedBody && normalizedBody.cibilScore !== null) {
+      const n = Number(normalizedBody.cibilScore);
+      normalizedBody.cibilScore = isNaN(n) ? normalizedBody.cibilScore : n;
+    }
+
+    const parsedBody = patchLoanSchema.safeParse(normalizedBody);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Validation failed",
+          details: parsedBody.error.flatten().fieldErrors,
+        },
+        { status: 400 }
+      );
+    }
+    const body = parsedBody.data;
 
     await connectToDatabase();
     const loan = await LoanApplication.findById(id);
@@ -117,7 +200,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     // Apply allowed updates based on role
     if (user.role === "SUPERADMIN") {
-      if ("status" in body && body.status !== loan.status) {
+      if ("branchId" in body && body.branchId) {
+        if (!Types.ObjectId.isValid(String(body.branchId))) {
+          return NextResponse.json(
+            { success: false, error: "Invalid target branch ID" },
+            { status: 400 }
+          );
+        }
+        const targetBranch = await Branch.findById(body.branchId).lean();
+        if (!targetBranch || targetBranch.status !== "active") {
+          return NextResponse.json(
+            { success: false, error: "Target branch not found or is inactive" },
+            { status: 400 }
+          );
+        }
+      }
+      if ("status" in body && body.status && body.status !== loan.status) {
         loan.statusHistory = loan.statusHistory || [];
         loan.statusHistory.push({
           fromStatus: loan.status,
@@ -125,8 +223,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           changedBy: new Types.ObjectId(user.id) as unknown as typeof loan.createdBy,
           changedByName: user.name,
           remarks:
-            (body.statusRemarks as string) ||
-            (body.adminRemarks as string) ||
+            body.statusRemarks ||
+            body.adminRemarks ||
             `Status updated from ${loan.status} to ${body.status}`,
           timestamp: new Date(),
         });
@@ -155,10 +253,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         "status",
         "branchRemarks",
         "adminRemarks",
-      ];
+      ] as const;
 
       for (const key of superadminEditableFields) {
-        if (key in body) {
+        if (key in body && body[key] !== undefined) {
           const val = body[key];
           oldValue[key] = (loan as unknown as Record<string, unknown>)[key];
           (loan as unknown as Record<string, unknown>)[key] = val;
@@ -176,7 +274,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       if ("cibilScore" in body) {
         const parsed =
-          body.cibilScore === null || body.cibilScore === "" || isNaN(Number(body.cibilScore))
+          body.cibilScore === null || body.cibilScore === undefined || isNaN(Number(body.cibilScore))
             ? null
             : Number(body.cibilScore);
         loan.cibilScore = parsed;
@@ -186,7 +284,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     } else if (user.role === "ADMIN") {
       // Admin updates workflow status, admin remarks, parent name, cibil score, and processing stage
-      if ("status" in body) {
+      if ("status" in body && body.status) {
         oldValue.status = loan.status;
         if (body.status !== loan.status) {
           loan.statusHistory = loan.statusHistory || [];
@@ -196,8 +294,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             changedBy: new Types.ObjectId(user.id) as unknown as typeof loan.createdBy,
             changedByName: user.name,
             remarks:
-              (body.statusRemarks as string) ||
-              (body.adminRemarks as string) ||
+              body.statusRemarks ||
+              body.adminRemarks ||
               `Workflow status updated from ${loan.status} to ${body.status} by ${user.name}`,
             timestamp: new Date(),
           });
@@ -207,14 +305,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         loan.markModified("status");
         newValue.status = body.status;
       }
-      if ("adminRemarks" in body) {
+      if ("adminRemarks" in body && body.adminRemarks !== undefined) {
         oldValue.adminRemarks = loan.adminRemarks;
         loan.adminRemarks = body.adminRemarks;
         loan.set("adminRemarks", body.adminRemarks);
         loan.markModified("adminRemarks");
         newValue.adminRemarks = body.adminRemarks;
       }
-      if ("currentStage" in body) {
+      if ("currentStage" in body && body.currentStage) {
         oldValue.currentStage = loan.currentStage;
         loan.currentStage = body.currentStage;
         loan.set("currentStage", body.currentStage);
@@ -232,7 +330,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if ("cibilScore" in body) {
         oldValue.cibilScore = loan.cibilScore;
         const parsedCibil =
-          body.cibilScore === null || body.cibilScore === "" || isNaN(Number(body.cibilScore))
+          body.cibilScore === null || body.cibilScore === undefined || isNaN(Number(body.cibilScore))
             ? null
             : Number(body.cibilScore);
         loan.cibilScore = parsedCibil;
@@ -274,10 +372,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         "parentGuardianIncomeSource",
         "currentStage",
         "branchRemarks",
-      ];
+      ] as const;
 
       for (const field of branchEditableFields) {
-        if (field in body) {
+        if (field in body && body[field] !== undefined) {
           oldValue[field] = (loan as unknown as Record<string, unknown>)[field];
           (loan as unknown as Record<string, unknown>)[field] = body[field];
           loan.set(field, body[field]);
@@ -298,7 +396,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       if ("cibilScore" in body) {
         directAdminUpdates.cibilScore =
-          body.cibilScore === null || body.cibilScore === "" || isNaN(Number(body.cibilScore))
+          body.cibilScore === null || body.cibilScore === undefined || isNaN(Number(body.cibilScore))
             ? null
             : Number(body.cibilScore);
       }
@@ -360,6 +458,12 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     }
 
     const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid loan application ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
 
     await connectToDatabase();
     const loan = await LoanApplication.findById(id);

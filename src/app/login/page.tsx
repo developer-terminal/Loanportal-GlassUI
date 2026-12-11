@@ -91,7 +91,7 @@ function LoginFormContent() {
             <div className="inline-flex h-20 w-20 items-center justify-center rounded-full bg-white/85 dark:bg-white/95 backdrop-blur-xl border border-white/90 p-1.5 shadow-[0_14px_34px_-6px_rgba(0,0,0,0.28),inset_0_1px_1px_rgba(255,255,255,0.95)] ring-4 ring-white/30 overflow-hidden">
               <Image
                 src="/logo.png"
-                alt="RUS Education Logo"
+                alt="Education Loan Portal Logo"
                 width={80}
                 height={80}
                 className="h-full w-full object-contain"
@@ -100,7 +100,7 @@ function LoginFormContent() {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-950 dark:text-white drop-shadow-[0_1px_2px_rgba(255,255,255,0.45)] dark:drop-shadow-none">
-                RUS EDUCATION LOAN PORTAL
+                EDUCATION LOAN PORTAL
               </h1>
               <p className="mt-1 text-xs font-medium text-neutral-900/80 dark:text-white/80">
                 Sign in to access multi-branch loan operations

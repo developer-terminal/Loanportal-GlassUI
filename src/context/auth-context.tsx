@@ -36,7 +36,9 @@ export function AuthProvider({
   const [isError, setIsError] = React.useState<boolean>(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const userRef = React.useRef<UserSession | null>(initialUser);
-  userRef.current = user;
+  React.useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   const fetchSession = React.useCallback(async (force = false): Promise<UserSession | null> => {
     if (inFlightSessionPromise && !force) {
@@ -95,8 +97,6 @@ export function AuthProvider({
   React.useEffect(() => {
     if (!initialUser) {
       fetchSession();
-    } else {
-      setIsLoading(false);
     }
   }, [initialUser, fetchSession]);
 

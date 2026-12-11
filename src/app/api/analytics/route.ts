@@ -70,7 +70,23 @@ export async function GET(request: NextRequest) {
       endDate = now;
     } else if (range === "custom" && customStart) {
       startDate = new Date(customStart);
-      endDate = customEnd ? new Date(customEnd) : now;
+      if (isNaN(startDate.getTime())) {
+        return NextResponse.json(
+          { success: false, error: "Invalid startDate parameter" },
+          { status: 400 }
+        );
+      }
+      if (customEnd) {
+        endDate = new Date(customEnd);
+        if (isNaN(endDate.getTime())) {
+          return NextResponse.json(
+            { success: false, error: "Invalid endDate parameter" },
+            { status: 400 }
+          );
+        }
+      } else {
+        endDate = now;
+      }
     }
 
     const matchQuery: Record<string, unknown> = {};

@@ -57,7 +57,7 @@ export function Topbar({
           <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white border border-white/90 p-0.5 shadow-sm overflow-hidden transition-transform group-hover:scale-105">
             <Image
               src="/logo.png"
-              alt="RUS Education Logo"
+              alt="Education Loan Portal Logo"
               width={36}
               height={36}
               className="h-full w-full object-contain"
@@ -65,7 +65,7 @@ export function Topbar({
           </div>
           <div className="hidden sm:flex flex-col min-w-0">
             <span className="text-xs font-bold tracking-tight text-foreground truncate">
-              RUS EDUCATION LOAN PORTAL
+              EDUCATION LOAN PORTAL
             </span>
             <span className="text-[10px] font-medium text-foreground/75 truncate">
               {currentUser?.branchName ? currentUser.branchName : "Enterprise Loan Hub"}

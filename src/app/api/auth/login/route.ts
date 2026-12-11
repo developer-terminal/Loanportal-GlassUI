@@ -133,7 +133,6 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({
       success: true,
       message: "Login successful",
-      token,
       user: {
         id: String(user._id),
         name: user.name,
@@ -163,12 +162,10 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (err: unknown) {
     console.error("[auth] Login error:", err);
-    const errorDetails = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     return NextResponse.json(
       {
         success: false,
         error: "An unexpected error occurred during login",
-        details: errorDetails,
       },
       { status: 500 }
     );

@@ -14,12 +14,11 @@ export async function GET() {
       status: dbStatus.connected ? "healthy" : "degraded",
       timestamp: new Date().toISOString(),
       service: env.NEXT_PUBLIC_APP_NAME,
-      environment: env.NODE_ENV,
       database: {
-        ...dbStatus,
+        connected: dbStatus.connected,
+        state: dbStatus.state,
         responseTimeMs: duration,
       },
-      uptime: process.uptime(),
     },
     {
       status: dbStatus.connected ? 200 : 503,

@@ -21,12 +21,12 @@ export async function POST(request: NextRequest) {
       message: "Logged out successfully",
     });
 
-    clearAuthCookie(response);
+    clearAuthCookie(response, request);
     return response;
   } catch (err: unknown) {
     console.error("[auth] Logout error:", err);
     const response = NextResponse.json({ success: true, message: "Logged out" });
-    clearAuthCookie(response);
+    clearAuthCookie(response, request);
     return response;
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { Types } from "mongoose";
 import { connectToDatabase } from "@/lib/db";
 import { User } from "@/models/User";
 import { requireRole, hashPassword } from "@/lib/auth";
@@ -20,6 +21,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const { user: currentSuperadmin } = authResult;
 
     const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid user ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
     await connectToDatabase();
 
     const targetUser = await User.findById(id);

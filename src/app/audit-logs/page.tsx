@@ -93,8 +93,8 @@ export default function AuditLogsPage() {
   React.useEffect(() => {
     if (isAuthLoading) return;
     if (!currentUser || currentUser.role !== "SUPERADMIN") {
-      setIsLoading(false);
-      return;
+      const id = setTimeout(() => setIsLoading(false), 0);
+      return () => clearTimeout(id);
     }
 
     let ignore = false;

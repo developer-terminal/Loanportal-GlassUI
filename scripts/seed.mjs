@@ -89,7 +89,7 @@ async function seed() {
   const SEED_USERS = [
     {
       name: "Master SuperAdmin",
-      email: "superadmin@loanportal.internal",
+      email: "superadmin@ruseducation.in",
       phone: "+91 98765 00001",
       passwordHash: superAdminHash,
       role: "SUPERADMIN",
@@ -98,7 +98,7 @@ async function seed() {
     },
     {
       name: "Senior Loan Admin",
-      email: "admin@loanportal.internal",
+      email: "admin@ruseducation.in",
       phone: "+91 98765 00002",
       passwordHash: adminHash,
       role: "ADMIN",

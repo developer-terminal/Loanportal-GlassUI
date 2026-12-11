@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { Types } from "mongoose";
 import { connectToDatabase } from "@/lib/db";
 import { User } from "@/models/User";
 import { Branch } from "@/models/Branch";
@@ -25,6 +26,12 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if ("status" in authResult) return authResult;
 
     const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid user ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
     await connectToDatabase();
 
     const user = await User.findById(id)
@@ -59,6 +66,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const { user: currentSuperadmin } = authResult;
 
     const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid user ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
     await connectToDatabase();
 
     const targetUser = await User.findById(id);
@@ -216,6 +229,12 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const { user: currentSuperadmin } = authResult;
 
     const { id } = await context.params;
+    if (!Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid user ID", code: "INVALID_ID" },
+        { status: 400 }
+      );
+    }
     await connectToDatabase();
 
     const targetUser = await User.findById(id);

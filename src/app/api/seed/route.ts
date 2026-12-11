@@ -18,8 +18,7 @@ export async function POST(request: NextRequest) {
     );
   } catch (err: unknown) {
     console.error("[seed] Error seeding database:", err);
-    const msg = err instanceof Error ? err.message : "Database seeding failed";
-    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Database seeding failed" }, { status: 500 });
   }
 }
 

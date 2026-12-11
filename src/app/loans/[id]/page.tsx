@@ -163,8 +163,8 @@ export default function LoanDetailPage() {
   React.useEffect(() => {
     if (isAuthLoading) return;
     if (!currentUser) {
-      setIsLoading(false);
-      return;
+      const id = setTimeout(() => setIsLoading(false), 0);
+      return () => clearTimeout(id);
     }
 
     let ignore = false;

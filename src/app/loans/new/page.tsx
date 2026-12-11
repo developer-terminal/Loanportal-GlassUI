@@ -91,7 +91,7 @@ export default function NewLoanApplicationPage() {
     control,
     formState: { errors },
   } = useForm<LoanFormData>({
-    resolver: zodResolver(loanFormSchema) as any,
+    resolver: zodResolver(loanFormSchema) as never,
     mode: "onChange",
     reValidateMode: "onChange",
     defaultValues: {
@@ -672,11 +672,11 @@ export default function NewLoanApplicationPage() {
                       placeholder="e.g. 520"
                       className={`pl-10 font-mono text-sm ${errors.neetScore ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
                       {...register("neetScore", {
-                        setValueAs: (v) => (v === "" || v === null || isNaN(Number(v)) ? (undefined as any) : Number(v)),
+                        setValueAs: (v) => (v === "" || v === null || isNaN(Number(v)) ? (undefined as unknown as number) : Number(v)),
                         onChange: (e) => {
                           const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
                           e.target.value = digits;
-                          setValue("neetScore", digits === "" ? (undefined as any) : Number(digits), { shouldValidate: true });
+                          setValue("neetScore", digits === "" ? (undefined as unknown as number) : Number(digits), { shouldValidate: true });
                         },
                       })}
                       onKeyDown={handleNumericKeyDown}

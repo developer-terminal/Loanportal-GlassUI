@@ -143,8 +143,8 @@ export default function AnalyticsPage() {
   React.useEffect(() => {
     if (isAuthLoading) return;
     if (!currentUser || (currentUser.role !== "SUPERADMIN" && currentUser.role !== "ADMIN")) {
-      setIsLoading(false);
-      return;
+      const id = setTimeout(() => setIsLoading(false), 0);
+      return () => clearTimeout(id);
     }
 
     let ignore = false;

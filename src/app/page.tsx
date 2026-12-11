@@ -172,12 +172,13 @@ export default async function HomePage() {
           }));
       }
 
-      recentLoans = (recent || []).map((loan: any) => {
+      recentLoans = (recent || []).map((loan) => {
+        const rawBranch = loan.branchId as unknown as { name?: unknown; code?: unknown } | null | undefined;
         const branchObj =
-          loan.branchId && typeof loan.branchId === "object"
+          rawBranch && typeof rawBranch === "object"
             ? {
-                name: String(loan.branchId.name || "Branch"),
-                code: String(loan.branchId.code || ""),
+                name: String(rawBranch.name || "Branch"),
+                code: String(rawBranch.code || ""),
               }
             : { name: "Branch", code: "" };
 
@@ -191,7 +192,7 @@ export default async function HomePage() {
           currentStage: String(loan.currentStage || "Inquiry"),
           status: (loan.status || "Logged in") as WorkflowStatus,
           createdAt: loan.createdAt
-            ? new Date(loan.createdAt).toISOString()
+            ? new Date(loan.createdAt as string | Date).toISOString()
             : new Date().toISOString(),
           branchId: branchObj,
         };
@@ -361,7 +362,7 @@ export default async function HomePage() {
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                {sessionUser ? `Welcome back, ${sessionUser.name}` : "RUS EDUCATION LOAN PORTAL"}
+                {sessionUser ? `Welcome back, ${sessionUser.name}` : "EDUCATION LOAN PORTAL"}
               </h1>
               <p className="text-xs sm:text-sm text-foreground/80 max-w-2xl leading-relaxed">
                 {sessionUser?.role === "BRANCH_USER"

@@ -69,7 +69,7 @@ export async function runDatabaseSeed() {
   const SEED_USERS = [
     {
       name: "Master SuperAdmin",
-      email: "superadmin@loanportal.internal",
+      email: "superadmin@ruseducation.in",
       phone: "+91 98765 00001",
       passwordHash: superAdminPasswordHash,
       role: "SUPERADMIN" as const,
@@ -78,7 +78,7 @@ export async function runDatabaseSeed() {
     },
     {
       name: "Senior Loan Admin",
-      email: "admin@loanportal.internal",
+      email: "admin@ruseducation.in",
       phone: "+91 98765 00002",
       passwordHash: adminPasswordHash,
       role: "ADMIN" as const,

@@ -138,9 +138,23 @@ export async function GET(request: NextRequest) {
       else if (dateRange === "1y") filterStart = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
       filterEnd = now;
     } else if (startDate || endDate) {
-      if (startDate) filterStart = new Date(startDate);
+      if (startDate) {
+        filterStart = new Date(startDate);
+        if (isNaN(filterStart.getTime())) {
+          return NextResponse.json(
+            { success: false, error: "Invalid startDate parameter" },
+            { status: 400 }
+          );
+        }
+      }
       if (endDate) {
         const e = new Date(endDate);
+        if (isNaN(e.getTime())) {
+          return NextResponse.json(
+            { success: false, error: "Invalid endDate parameter" },
+            { status: 400 }
+          );
+        }
         e.setHours(23, 59, 59, 999);
         filterEnd = e;
       }

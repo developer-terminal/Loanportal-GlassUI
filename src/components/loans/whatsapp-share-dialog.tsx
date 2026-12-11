@@ -40,22 +40,17 @@ export function WhatsAppShareDialog({
   onContinue,
   continueLabel = "View Application Record",
 }: WhatsAppShareDialogProps) {
-  const [recipientNumber, setRecipientNumber] = React.useState<string>("");
-  const [isCopied, setIsCopied] = React.useState(false);
-  const [checklistUrl, setChecklistUrl] = React.useState<string>("");
-
-  React.useEffect(() => {
-    if (typeof window !== "undefined") {
-      setChecklistUrl(`${window.location.origin}/api/documents/checklist`);
-    }
+  const [customRecipient, setCustomRecipient] = React.useState<string | null>(null);
+  const recipientNumber = customRecipient ?? cleanIndianPhoneNumber(data?.contactNumber);
+  const setRecipientNumber = React.useCallback((val: string) => {
+    setCustomRecipient(val);
   }, []);
-
-  // Sync recipient number when data changes
-  React.useEffect(() => {
-    if (data?.contactNumber) {
-      setRecipientNumber(cleanIndianPhoneNumber(data.contactNumber));
-    }
-  }, [data]);
+  const [isCopied, setIsCopied] = React.useState(false);
+  const checklistUrl = React.useSyncExternalStore(
+    () => () => {},
+    () => (typeof window !== "undefined" ? `${window.location.origin}/api/documents/checklist` : ""),
+    () => ""
+  );
 
   const messagePayload = React.useMemo(() => {
     if (!data) return null;
@@ -134,8 +129,8 @@ export function WhatsAppShareDialog({
           title: `Student Loan Application - ${data.studentName}`,
           text: generatedMessage,
         });
-      } catch (err: any) {
-        if (err.name !== "AbortError") {
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name !== "AbortError") {
           toast.error("Share failed. Please copy the template instead.");
         }
       }
