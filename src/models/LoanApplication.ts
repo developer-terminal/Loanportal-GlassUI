@@ -10,6 +10,22 @@ export interface IStatusHistoryItem {
   timestamp: Date;
 }
 
+export interface ICibilProof {
+  fileName: string;
+  mimeType: string;
+  size: number;
+  dataUrl: string;
+  uploadedAt: Date;
+}
+
+export interface IBankLoginEntry {
+  _id?: Types.ObjectId;
+  bankName: string;
+  loggedInDate: string;
+  applicationNumber: string;
+  decision: "Pending" | "Approved" | "Rejected";
+}
+
 export interface ILoanApplication extends Document {
   sdmId: string;
   studentName: string;
@@ -27,8 +43,14 @@ export interface ILoanApplication extends Document {
   coApplicantRelation?: string;
   coApplicantDetails?: string;
   parentName?: string;
+  motherName?: string;
   cibilScore?: number | null;
+  motherCibilScore?: number | null;
+  studentCibilScore?: number | null;
+  cibilProof?: ICibilProof | null;
+  bankLogins?: IBankLoginEntry[];
   branchId: Types.ObjectId;
+  counselorName?: string;
   intakeMonth?: string;
   intakeYear?: number;
   parentGuardianIncomeSource?: string;
@@ -135,17 +157,62 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
       trim: true,
       default: "",
     },
+    motherName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     cibilScore: {
       type: Number,
       default: null,
       min: [0, "CIBIL score cannot be less than 0"],
       max: [900, "CIBIL score cannot exceed 900"],
     },
+    motherCibilScore: {
+      type: Number,
+      default: null,
+      min: [0, "Mother CIBIL score cannot be less than 0"],
+      max: [900, "Mother CIBIL score cannot exceed 900"],
+    },
+    studentCibilScore: {
+      type: Number,
+      default: null,
+      min: [0, "Student CIBIL score cannot be less than 0"],
+      max: [900, "Student CIBIL score cannot exceed 900"],
+    },
+    cibilProof: {
+      type: {
+        fileName: { type: String, trim: true, required: true },
+        mimeType: { type: String, trim: true, required: true },
+        size: { type: Number, required: true },
+        dataUrl: { type: String, required: true },
+        uploadedAt: { type: Date, default: Date.now },
+      },
+      default: null,
+    },
+    bankLogins: [
+      {
+        bankName: { type: String, trim: true, default: "" },
+        loggedInDate: { type: String, trim: true, default: "" },
+        applicationNumber: { type: String, trim: true, default: "" },
+        decision: {
+          type: String,
+          enum: ["Pending", "Approved", "Rejected"],
+          default: "Pending",
+        },
+      },
+    ],
     branchId: {
       type: Schema.Types.ObjectId,
       ref: "Branch",
       required: [true, "Branch reference is required"],
       index: true,
+    },
+    counselorName: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: [100, "Counselor name cannot exceed 100 characters"],
     },
     intakeMonth: {
       type: String,

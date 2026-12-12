@@ -25,6 +25,38 @@ const WORKFLOW_STATUS_VALUES = [
   "On Hold",
 ] as const;
 
+const ALLOWED_CIBIL_PROOF_MIME = [
+  "application/pdf",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+] as const;
+
+const cibilProofSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(200),
+    mimeType: z.enum(ALLOWED_CIBIL_PROOF_MIME),
+    size: z.number().int().min(1).max(2 * 1024 * 1024, "Proof of Cibil Score file must be 2 MB or smaller"),
+    dataUrl: z
+      .string()
+      .min(1)
+      .max(3 * 1024 * 1024, "Encoded file exceeds maximum allowed size")
+      .refine(
+        (val) => /^data:(application\/pdf|image\/(jpeg|jpg|png|webp));base64,[A-Za-z0-9+/=]+$/i.test(val),
+        "Invalid Proof of Cibil Score file format (only PDF, JPG, PNG, or WEBP allowed)"
+      ),
+  })
+  .nullable();
+
+const bankLoginSchema = z.object({
+  _id: z.string().optional(),
+  bankName: z.string().trim().max(120),
+  loggedInDate: z.string().trim().max(30),
+  applicationNumber: z.string().trim().max(80),
+  decision: z.enum(["Pending", "Approved", "Rejected"]).default("Pending"),
+});
+
 const patchLoanSchema = z
   .object({
     sdmId: z.string().trim().min(2).max(50).optional(),
@@ -43,8 +75,14 @@ const patchLoanSchema = z
     coApplicantRelation: z.string().trim().max(50).optional(),
     coApplicantDetails: z.string().trim().max(1000).optional(),
     parentName: z.string().trim().max(120).optional(),
+    motherName: z.string().trim().max(120).optional(),
     cibilScore: z.number().min(0).max(900).nullable().optional(),
+    motherCibilScore: z.number().min(0).max(900).nullable().optional(),
+    studentCibilScore: z.number().min(0).max(900).nullable().optional(),
+    cibilProof: cibilProofSchema.optional(),
+    bankLogins: z.array(bankLoginSchema).max(50).optional(),
     branchId: z.string().trim().optional(),
+    counselorName: z.string().trim().min(2).max(100).optional(),
     intakeMonth: z.string().trim().max(30).optional(),
     intakeYear: z.number().int().min(2000).max(2100).optional(),
     parentGuardianIncomeSource: z.string().trim().max(150).optional(),
@@ -55,6 +93,62 @@ const patchLoanSchema = z
     adminRemarks: z.string().trim().max(2000).optional(),
   })
   .strict();
+
+const ADMIN_NAME_FIELDS = ["parentName", "motherName"] as const;
+const CIBIL_FIELDS = ["cibilScore", "motherCibilScore", "studentCibilScore"] as const;
+
+function parseNullableCibil(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  return isNaN(num) ? null : num;
+}
+
+function normalizeBankLogins(entries: Array<{ bankName: string; loggedInDate: string; applicationNumber: string; decision?: "Pending" | "Approved" | "Rejected" }>) {
+  return entries
+    .map((e) => ({
+      bankName: e.bankName.trim(),
+      loggedInDate: e.loggedInDate.trim(),
+      applicationNumber: e.applicationNumber.trim(),
+      decision: (e.decision || "Pending") as "Pending" | "Approved" | "Rejected",
+    }))
+    .filter((e) => e.bankName || e.loggedInDate || e.applicationNumber);
+}
+
+function findInvalidBackdatedBankLogin(
+  incoming: Array<{ bankName: string; loggedInDate: string; applicationNumber: string }>,
+  existing: Array<{ bankName?: string; loggedInDate?: string; applicationNumber?: string }> = []
+): string | null {
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const existingDateSet = new Set(existing.map((e) => (e.loggedInDate || "").trim()).filter(Boolean));
+  for (const row of incoming) {
+    if (row.loggedInDate && row.loggedInDate < todayIso && !existingDateSet.has(row.loggedInDate)) {
+      return `Back-dated 'Date of Logged in' (${row.loggedInDate}) is not allowed.`;
+    }
+  }
+  return null;
+}
+
+function sanitizeCibilProofForResponse(proof: { fileName?: string; mimeType?: string; size?: number; uploadedAt?: Date | string } | null | undefined) {
+  if (!proof || !proof.fileName) return null;
+  return {
+    fileName: proof.fileName,
+    mimeType: proof.mimeType || "application/octet-stream",
+    size: Number(proof.size) || 0,
+    uploadedAt: proof.uploadedAt || null,
+  };
+}
+
+function buildCibilProofDocument(proof: z.infer<typeof cibilProofSchema> | undefined) {
+  if (!proof) return null;
+  return {
+    fileName: proof.fileName,
+    mimeType: proof.mimeType,
+    size: proof.size,
+    dataUrl: proof.dataUrl,
+    uploadedAt: new Date(),
+  };
+}
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -121,6 +215,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       success: true,
       data: {
         ...loan,
+        cibilProof: sanitizeCibilProofForResponse(loan.cibilProof),
         statusHistory,
       },
     });
@@ -148,12 +243,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const rawBody = await request.json();
-    const normalizedBody = { ...rawBody };
-    if ("cibilScore" in normalizedBody && (normalizedBody.cibilScore === "" || normalizedBody.cibilScore === undefined)) {
-      normalizedBody.cibilScore = null;
-    } else if ("cibilScore" in normalizedBody && normalizedBody.cibilScore !== null) {
-      const n = Number(normalizedBody.cibilScore);
-      normalizedBody.cibilScore = isNaN(n) ? normalizedBody.cibilScore : n;
+    const normalizedBody: Record<string, unknown> = { ...rawBody };
+    for (const cibilField of CIBIL_FIELDS) {
+      if (cibilField in normalizedBody) {
+        const rawVal = normalizedBody[cibilField];
+        if (rawVal === "" || rawVal === undefined) {
+          normalizedBody[cibilField] = null;
+        } else if (rawVal !== null) {
+          const n = Number(rawVal);
+          normalizedBody[cibilField] = isNaN(n) ? rawVal : n;
+        }
+      }
     }
 
     const parsedBody = patchLoanSchema.safeParse(normalizedBody);
@@ -215,19 +315,38 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           );
         }
       }
-      if ("status" in body && body.status && body.status !== loan.status) {
+      const prevStatus = loan.status;
+      const prevAdminRemarks = loan.adminRemarks || "";
+      if ("status" in body && body.status && body.status !== prevStatus) {
         loan.statusHistory = loan.statusHistory || [];
         loan.statusHistory.push({
-          fromStatus: loan.status,
+          fromStatus: prevStatus,
           toStatus: body.status,
           changedBy: new Types.ObjectId(user.id) as unknown as typeof loan.createdBy,
           changedByName: user.name,
           remarks:
             body.statusRemarks ||
             body.adminRemarks ||
-            `Status updated from ${loan.status} to ${body.status}`,
+            `Status updated from ${prevStatus} to ${body.status}`,
           timestamp: new Date(),
         });
+        loan.markModified("statusHistory");
+      } else if (
+        "adminRemarks" in body &&
+        typeof body.adminRemarks === "string" &&
+        body.adminRemarks.trim().length > 0 &&
+        body.adminRemarks.trim() !== prevAdminRemarks.trim()
+      ) {
+        loan.statusHistory = loan.statusHistory || [];
+        loan.statusHistory.push({
+          fromStatus: prevStatus,
+          toStatus: body.status || prevStatus,
+          changedBy: new Types.ObjectId(user.id) as unknown as typeof loan.createdBy,
+          changedByName: user.name,
+          remarks: body.adminRemarks.trim(),
+          timestamp: new Date(),
+        });
+        loan.markModified("statusHistory");
       }
       const superadminEditableFields = [
         "sdmId",
@@ -246,6 +365,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         "coApplicantRelation",
         "coApplicantDetails",
         "branchId",
+        "counselorName",
         "intakeMonth",
         "intakeYear",
         "parentGuardianIncomeSource",
@@ -265,40 +385,66 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           newValue[key] = val;
         }
       }
-      if ("parentName" in body) {
-        const pName = typeof body.parentName === "string" ? body.parentName.trim() : "";
-        loan.parentName = pName;
-        loan.set("parentName", pName);
-        loan.markModified("parentName");
-        newValue.parentName = pName;
+      for (const nameField of ADMIN_NAME_FIELDS) {
+        if (nameField in body) {
+          const val = typeof body[nameField] === "string" ? body[nameField].trim() : "";
+          (loan as unknown as Record<string, unknown>)[nameField] = val;
+          loan.set(nameField, val);
+          loan.markModified(nameField);
+          newValue[nameField] = val;
+        }
       }
-      if ("cibilScore" in body) {
-        const parsed =
-          body.cibilScore === null || body.cibilScore === undefined || isNaN(Number(body.cibilScore))
-            ? null
-            : Number(body.cibilScore);
-        loan.cibilScore = parsed;
-        loan.set("cibilScore", parsed);
-        loan.markModified("cibilScore");
-        newValue.cibilScore = parsed;
+      for (const cibilField of CIBIL_FIELDS) {
+        if (cibilField in body) {
+          const parsed = parseNullableCibil(body[cibilField]);
+          (loan as unknown as Record<string, unknown>)[cibilField] = parsed;
+          loan.set(cibilField, parsed);
+          loan.markModified(cibilField);
+          newValue[cibilField] = parsed;
+        }
+      }
+      if ("cibilProof" in body) {
+        oldValue.cibilProof = sanitizeCibilProofForResponse(loan.cibilProof);
+        const proofVal = buildCibilProofDocument(body.cibilProof);
+        loan.cibilProof = proofVal;
+        loan.set("cibilProof", proofVal);
+        loan.markModified("cibilProof");
+        newValue.cibilProof = sanitizeCibilProofForResponse(proofVal);
+      }
+      if ("bankLogins" in body && Array.isArray(body.bankLogins)) {
+        const cleaned = normalizeBankLogins(body.bankLogins);
+        const dateErr = findInvalidBackdatedBankLogin(cleaned, loan.bankLogins || []);
+        if (dateErr) {
+          return NextResponse.json({ success: false, error: dateErr }, { status: 400 });
+        }
+        oldValue.bankLogins = loan.bankLogins;
+        loan.bankLogins = cleaned;
+        loan.set("bankLogins", cleaned);
+        loan.markModified("bankLogins");
+        newValue.bankLogins = cleaned;
       }
     } else if (user.role === "ADMIN") {
       // Admin updates workflow status, admin remarks, parent name, cibil score, and processing stage
+      const prevStatus = loan.status;
+      const prevAdminRemarks = loan.adminRemarks || "";
+      const statusChanged = Boolean("status" in body && body.status && body.status !== prevStatus);
+
       if ("status" in body && body.status) {
-        oldValue.status = loan.status;
-        if (body.status !== loan.status) {
+        oldValue.status = prevStatus;
+        if (statusChanged) {
           loan.statusHistory = loan.statusHistory || [];
           loan.statusHistory.push({
-            fromStatus: loan.status,
+            fromStatus: prevStatus,
             toStatus: body.status,
             changedBy: new Types.ObjectId(user.id) as unknown as typeof loan.createdBy,
             changedByName: user.name,
             remarks:
               body.statusRemarks ||
               body.adminRemarks ||
-              `Workflow status updated from ${loan.status} to ${body.status} by ${user.name}`,
+              `Workflow status updated from ${prevStatus} to ${body.status} by ${user.name}`,
             timestamp: new Date(),
           });
+          loan.markModified("statusHistory");
         }
         loan.status = body.status;
         loan.set("status", body.status);
@@ -306,11 +452,25 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         newValue.status = body.status;
       }
       if ("adminRemarks" in body && body.adminRemarks !== undefined) {
-        oldValue.adminRemarks = loan.adminRemarks;
+        oldValue.adminRemarks = prevAdminRemarks;
         loan.adminRemarks = body.adminRemarks;
         loan.set("adminRemarks", body.adminRemarks);
         loan.markModified("adminRemarks");
         newValue.adminRemarks = body.adminRemarks;
+
+        const trimmedRemark = body.adminRemarks.trim();
+        if (!statusChanged && trimmedRemark.length > 0 && trimmedRemark !== prevAdminRemarks.trim()) {
+          loan.statusHistory = loan.statusHistory || [];
+          loan.statusHistory.push({
+            fromStatus: prevStatus,
+            toStatus: body.status || prevStatus,
+            changedBy: new Types.ObjectId(user.id) as unknown as typeof loan.createdBy,
+            changedByName: user.name,
+            remarks: trimmedRemark,
+            timestamp: new Date(),
+          });
+          loan.markModified("statusHistory");
+        }
       }
       if ("currentStage" in body && body.currentStage) {
         oldValue.currentStage = loan.currentStage;
@@ -319,32 +479,61 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         loan.markModified("currentStage");
         newValue.currentStage = body.currentStage;
       }
-      if ("parentName" in body) {
-        oldValue.parentName = loan.parentName;
-        const pName = typeof body.parentName === "string" ? body.parentName.trim() : "";
-        loan.parentName = pName;
-        loan.set("parentName", pName);
-        loan.markModified("parentName");
-        newValue.parentName = pName;
+      for (const nameField of ADMIN_NAME_FIELDS) {
+        if (nameField in body) {
+          oldValue[nameField] = (loan as unknown as Record<string, unknown>)[nameField];
+          const val = typeof body[nameField] === "string" ? body[nameField].trim() : "";
+          (loan as unknown as Record<string, unknown>)[nameField] = val;
+          loan.set(nameField, val);
+          loan.markModified(nameField);
+          newValue[nameField] = val;
+        }
       }
-      if ("cibilScore" in body) {
-        oldValue.cibilScore = loan.cibilScore;
-        const parsedCibil =
-          body.cibilScore === null || body.cibilScore === undefined || isNaN(Number(body.cibilScore))
-            ? null
-            : Number(body.cibilScore);
-        loan.cibilScore = parsedCibil;
-        loan.set("cibilScore", parsedCibil);
-        loan.markModified("cibilScore");
-        newValue.cibilScore = parsedCibil;
+      for (const cibilField of CIBIL_FIELDS) {
+        if (cibilField in body) {
+          oldValue[cibilField] = (loan as unknown as Record<string, unknown>)[cibilField];
+          const parsedCibil = parseNullableCibil(body[cibilField]);
+          (loan as unknown as Record<string, unknown>)[cibilField] = parsedCibil;
+          loan.set(cibilField, parsedCibil);
+          loan.markModified(cibilField);
+          newValue[cibilField] = parsedCibil;
+        }
+      }
+      if ("cibilProof" in body) {
+        oldValue.cibilProof = sanitizeCibilProofForResponse(loan.cibilProof);
+        const proofVal = buildCibilProofDocument(body.cibilProof);
+        loan.cibilProof = proofVal;
+        loan.set("cibilProof", proofVal);
+        loan.markModified("cibilProof");
+        newValue.cibilProof = sanitizeCibilProofForResponse(proofVal);
+      }
+      if ("bankLogins" in body && Array.isArray(body.bankLogins)) {
+        const cleaned = normalizeBankLogins(body.bankLogins);
+        const dateErr = findInvalidBackdatedBankLogin(cleaned, loan.bankLogins || []);
+        if (dateErr) {
+          return NextResponse.json({ success: false, error: dateErr }, { status: 400 });
+        }
+        oldValue.bankLogins = loan.bankLogins;
+        loan.bankLogins = cleaned;
+        loan.set("bankLogins", cleaned);
+        loan.markModified("bankLogins");
+        newValue.bankLogins = cleaned;
       }
     } else if (user.role === "BRANCH_USER") {
-      // Branch user can NEVER modify parentName or cibilScore
-      if ("parentName" in body || "cibilScore" in body) {
+      // Branch user can NEVER modify parentName, CIBIL scores, cibilProof, or bankLogins
+      if (
+        "parentName" in body ||
+        "motherName" in body ||
+        "cibilScore" in body ||
+        "motherCibilScore" in body ||
+        "studentCibilScore" in body ||
+        "cibilProof" in body ||
+        "bankLogins" in body
+      ) {
         return NextResponse.json(
           {
             success: false,
-            error: "Forbidden: Branch users cannot change Parent Name or CIBIL Score. These details are filled by admin only and are strictly read-only for branch users.",
+            error: "Forbidden: Branch users cannot change Parent Name, CIBIL Scores, Proof of Cibil Score, or Bank Login entries. These details are filled by admin only and are strictly read-only for branch users.",
             code: "FORBIDDEN_ADMIN_FIELD",
           },
           { status: 403 }
@@ -388,17 +577,25 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     loan.updatedBy = user.id as unknown as typeof loan.updatedBy;
     await loan.save();
 
-    // Direct MongoDB persistence safety net to guarantee parentName and cibilScore are saved in MongoDB
+    // Direct MongoDB persistence safety net to guarantee parentName and CIBIL scores are saved in MongoDB
     if (user.role === "ADMIN" || user.role === "SUPERADMIN") {
       const directAdminUpdates: Record<string, unknown> = {};
-      if ("parentName" in body) {
-        directAdminUpdates.parentName = typeof body.parentName === "string" ? body.parentName.trim() : "";
+      for (const nameField of ADMIN_NAME_FIELDS) {
+        if (nameField in body) {
+          directAdminUpdates[nameField] =
+            typeof body[nameField] === "string" ? body[nameField].trim() : "";
+        }
       }
-      if ("cibilScore" in body) {
-        directAdminUpdates.cibilScore =
-          body.cibilScore === null || body.cibilScore === undefined || isNaN(Number(body.cibilScore))
-            ? null
-            : Number(body.cibilScore);
+      for (const cibilField of CIBIL_FIELDS) {
+        if (cibilField in body) {
+          directAdminUpdates[cibilField] = parseNullableCibil(body[cibilField]);
+        }
+      }
+      if ("cibilProof" in body) {
+        directAdminUpdates.cibilProof = buildCibilProofDocument(body.cibilProof);
+      }
+      if ("bankLogins" in body && Array.isArray(body.bankLogins)) {
+        directAdminUpdates.bankLogins = normalizeBankLogins(body.bankLogins);
       }
       if (Object.keys(directAdminUpdates).length > 0) {
         await LoanApplication.collection.updateOne(
@@ -428,7 +625,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({
       success: true,
       message: "Loan application updated successfully",
-      data: updatedDoc,
+      data: updatedDoc
+        ? {
+            ...updatedDoc,
+            cibilProof: sanitizeCibilProofForResponse(updatedDoc.cibilProof),
+          }
+        : updatedDoc,
     });
   } catch (err: unknown) {
     console.error("[loans:item:PATCH] Error:", err);

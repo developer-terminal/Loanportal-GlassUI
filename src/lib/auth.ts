@@ -159,10 +159,11 @@ export async function getSessionUser(request?: NextRequest): Promise<UserSession
   const payload = await verifyAuthToken(token);
   if (!payload || !payload.userId) return null;
 
+  let dbName: string | undefined;
   try {
     await connectToDatabase();
     const dbUser = await User.findById(payload.userId)
-      .select("status role branchId tokenVersion")
+      .select("name status role branchId tokenVersion")
       .lean();
     if (!dbUser || dbUser.status !== "active") {
       return null;
@@ -172,6 +173,7 @@ export async function getSessionUser(request?: NextRequest): Promise<UserSession
     if (dbTokenVersion !== tokenVersion) {
       return null;
     }
+    dbName = dbUser.name;
   } catch (err) {
     console.warn("[auth] Failed to verify user status in database:", err instanceof Error ? err.message : String(err));
     return null;
@@ -179,7 +181,7 @@ export async function getSessionUser(request?: NextRequest): Promise<UserSession
 
   return {
     id: payload.userId,
-    name: payload.name,
+    name: dbName || payload.name,
     email: payload.email,
     role: payload.role,
     branchId: payload.branchId || null,

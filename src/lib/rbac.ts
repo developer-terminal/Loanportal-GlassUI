@@ -87,7 +87,12 @@ export function validateLoanUpdatePermissions(
       "currentStage",
       "statusRemarks",
       "parentName",
+      "motherName",
       "cibilScore",
+      "motherCibilScore",
+      "studentCibilScore",
+      "cibilProof",
+      "bankLogins",
     ]);
     const requestedFields = Object.keys(updateFields);
     for (const field of requestedFields) {
@@ -107,17 +112,25 @@ export function validateLoanUpdatePermissions(
       return { allowed: false, reason: "Branch users cannot modify applications of other branches" };
     }
 
-    // Branch users cannot touch status, adminRemarks, parentName, or cibilScore
+    // Branch users cannot touch status, adminRemarks, parentName, or CIBIL scores
     if ("status" in updateFields) {
       return { allowed: false, reason: "Branch users cannot modify workflow status" };
     }
     if ("adminRemarks" in updateFields) {
       return { allowed: false, reason: "Branch users cannot modify admin remarks" };
     }
-    if ("parentName" in updateFields || "cibilScore" in updateFields) {
+    if (
+      "parentName" in updateFields ||
+      "motherName" in updateFields ||
+      "cibilScore" in updateFields ||
+      "motherCibilScore" in updateFields ||
+      "studentCibilScore" in updateFields ||
+      "cibilProof" in updateFields ||
+      "bankLogins" in updateFields
+    ) {
       return {
         allowed: false,
-        reason: "Branch users cannot change Parent Name or CIBIL Score. These details are filled by admin only and are strictly read-only for branch users.",
+        reason: "Branch users cannot change Parent Name, CIBIL Scores, Proof of Cibil Score, or Bank Login entries. These details are filled by admin only and are strictly read-only for branch users.",
       };
     }
     if ("branchId" in updateFields) {

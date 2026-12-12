@@ -86,7 +86,7 @@ export async function runDatabaseSeed() {
       branchId: null as Types.ObjectId | null,
     },
     {
-      name: "Delhi Branch Officer",
+      name: "Delhi Branch",
       email: "delhi.branch@loanportal.internal",
       phone: "+91 98765 00003",
       passwordHash: branchUserPasswordHash,
@@ -95,7 +95,7 @@ export async function runDatabaseSeed() {
       branchId: (delhiBranch?._id as Types.ObjectId) || null,
     },
     {
-      name: "Mumbai Branch Officer",
+      name: "Mumbai Branch",
       email: "mumbai.branch@loanportal.internal",
       phone: "+91 98765 00004",
       passwordHash: branchUserPasswordHash,

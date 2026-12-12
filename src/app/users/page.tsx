@@ -30,6 +30,7 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { TableSkeleton } from "@/components/feedback/table-skeleton";
 import { toast } from "@/components/ui/toaster";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BranchCounselorsManager } from "@/components/branches/branch-counselors-manager";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { useAuth } from "@/context/auth-context";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -145,7 +146,7 @@ export default function UserManagementPage() {
 
   // 2. Fetch users based on filters
   React.useEffect(() => {
-    if (isAuthLoading || !currentUser) return;
+    if (isAuthLoading || !currentUser || roleFilter === "COUNSELORS") return;
 
     let ignore = false;
     async function load() {
@@ -513,6 +514,7 @@ export default function UserManagementPage() {
             { label: "Loan Admins (ADMIN)", value: "ADMIN" },
             { label: "Auditors & Viewers (VIEWER)", value: "VIEWER" },
             { label: "SuperAdmins (SUPERADMIN)", value: "SUPERADMIN" },
+            { label: "Branch Counselors", value: "COUNSELORS" },
           ].map((tab) => (
             <button
               key={tab.value}
@@ -528,8 +530,12 @@ export default function UserManagementPage() {
           ))}
         </div>
 
-        {/* Filter Toolbar */}
-        <Card className="glass-card">
+        {roleFilter === "COUNSELORS" ? (
+          <BranchCounselorsManager branches={branches} />
+        ) : (
+          <>
+            {/* Filter Toolbar */}
+            <Card className="glass-card">
           <CardContent className="p-4">
             <div className="flex flex-col md:flex-row items-center gap-3">
               <div className="relative flex-1 w-full">
@@ -764,6 +770,8 @@ export default function UserManagementPage() {
             )}
           </CardContent>
         </Card>
+          </>
+        )}
       </div>
 
       {/* CREATE USER MODAL */}

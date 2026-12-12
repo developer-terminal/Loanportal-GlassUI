@@ -27,6 +27,7 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { TableSkeleton } from "@/components/feedback/table-skeleton";
 import { toast } from "@/components/ui/toaster";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BranchCounselorsManager } from "@/components/branches/branch-counselors-manager";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useAuth } from "@/context/auth-context";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -585,6 +586,9 @@ export default function BranchesPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Branch Counselors Management (Add / Remove / Transfer by Branch Name) */}
+        <BranchCounselorsManager branches={branches} />
       </div>
 
       {/* CREATE BRANCH MODAL */}

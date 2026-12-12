@@ -7,6 +7,13 @@ export const INDIAN_PHONE_REGEX = /^(?:(?:\+|0{0,2})91(\s*[-]\s*)?|[0]?)?[6789]\
 export const INDIAN_PINCODE_REGEX = /^[1-9][0-9]{5}$/;
 
 export const loanFormSchema = z.object({
+  // Counselor Name (Mandatory)
+  counselorName: z
+    .string()
+    .min(2, "Counselor name is required")
+    .max(100, "Counselor name cannot exceed 100 characters")
+    .trim(),
+
   // Student Name
   studentName: z
     .string()
@@ -185,6 +192,7 @@ export const CO_APPLICANT_RELATIONS = [
 
 export const POPULAR_COUNTRIES = [
   "Russia",
+  "Guyana",
   "Georgia",
   "Kazakhstan",
   "Uzbekistan",
@@ -196,6 +204,26 @@ export const POPULAR_COUNTRIES = [
   "Bangladesh",
   "Other",
 ] as const;
+
+export const RUSSIAN_UNIVERSITIES = [
+  "Orenburg State Medical University",
+  "Perm State Medical University",
+  "Mari State University",
+  "Pskov State University",
+  "Tula State University",
+  "Kalmyk State University",
+  "Tver State Medical University",
+] as const;
+
+export const GUYANA_UNIVERSITIES = [
+  "Lincoln American University",
+  "Victoria University of Barbados",
+] as const;
+
+export const COUNTRY_UNIVERSITIES: Record<string, readonly string[]> = {
+  russia: RUSSIAN_UNIVERSITIES,
+  guyana: GUYANA_UNIVERSITIES,
+};
 
 export const POPULAR_COURSES = [
   "MBBS",

@@ -106,7 +106,7 @@ async function seed() {
       branchId: null,
     },
     {
-      name: "Delhi Branch Officer",
+      name: "Delhi Branch",
       email: "delhi.branch@loanportal.internal",
       phone: "+91 98765 00003",
       passwordHash: branchUserHash,
@@ -115,7 +115,7 @@ async function seed() {
       branchId: delhiBranchId,
     },
     {
-      name: "Mumbai Branch Officer",
+      name: "Mumbai Branch",
       email: "mumbai.branch@loanportal.internal",
       phone: "+91 98765 00004",
       passwordHash: branchUserHash,

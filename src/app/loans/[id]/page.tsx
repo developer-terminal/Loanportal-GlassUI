@@ -28,6 +28,13 @@ import {
   Edit2,
   X,
   MessageCircle,
+  Landmark,
+  Plus,
+  XCircle,
+  Upload,
+  FileText,
+  Download,
+  ExternalLink,
 } from "lucide-react";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -47,6 +54,25 @@ import { useAuth } from "@/context/auth-context";
 import { apiFetch } from "@/lib/api-client";
 import type { WorkflowStatus, StatusHistoryItem } from "@/types";
 
+interface CibilProofMeta {
+  fileName: string;
+  mimeType: string;
+  size: number;
+  uploadedAt?: string | null;
+}
+
+interface CibilProofUpload extends CibilProofMeta {
+  dataUrl: string;
+}
+
+interface BankLoginRow {
+  _id?: string;
+  bankName: string;
+  loggedInDate: string;
+  applicationNumber: string;
+  decision: "Pending" | "Approved" | "Rejected";
+}
+
 interface LoanDetail {
   _id: string;
   sdmId: string;
@@ -62,6 +88,7 @@ interface LoanDetail {
     code: string;
     status: string;
   };
+  counselorName?: string;
   course: string;
   universityCollege?: string;
   courseDuration?: string;
@@ -71,7 +98,12 @@ interface LoanDetail {
   coApplicantRelation?: string;
   coApplicantDetails?: string;
   parentName?: string;
+  motherName?: string;
   cibilScore?: number | null;
+  motherCibilScore?: number | null;
+  studentCibilScore?: number | null;
+  cibilProof?: CibilProofMeta | null;
+  bankLogins?: BankLoginRow[];
   intakeMonth: string;
   intakeYear: number;
   parentGuardianIncomeSource: string;
@@ -109,12 +141,63 @@ const WORKFLOW_STATUSES: WorkflowStatus[] = [
 
 // Linear pipeline sequence for the visual stepper bar
 const PIPELINE_STEPS: WorkflowStatus[] = [
-  "Logged in",
   "In Process",
+  "Logged in",
   "Sanctioned",
   "Disbursed",
   "Closed",
 ];
+
+function formatCibilRating(score: number): { label: string; colorClass: string; badgeClass: string } {
+  if (score >= 750) {
+    return {
+      label: "Excellent",
+      colorClass: "text-emerald-600 dark:text-emerald-400",
+      badgeClass: "border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10",
+    };
+  }
+  if (score >= 650) {
+    return {
+      label: "Good",
+      colorClass: "text-amber-600 dark:text-amber-400",
+      badgeClass: "border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10",
+    };
+  }
+  return {
+    label: "Low / Review",
+    colorClass: "text-rose-600 dark:text-rose-400",
+    badgeClass: "border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10",
+  };
+}
+
+function parseCibilInputValue(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === "" || isNaN(Number(trimmed))) return null;
+  return Number(trimmed);
+}
+
+function normalizeBankRows(rows?: BankLoginRow[]): BankLoginRow[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({
+    bankName: r.bankName || "",
+    loggedInDate: r.loggedInDate || "",
+    applicationNumber: r.applicationNumber || "",
+    decision: r.decision || "Pending",
+  }));
+}
+
+function getBankDecisionBadgeVariant(decision: BankLoginRow["decision"]) {
+  if (decision === "Approved") return "success" as const;
+  if (decision === "Rejected") return "destructive" as const;
+  return "warning" as const;
+}
+
+function formatFileSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export default function LoanDetailPage() {
   const params = useParams();
@@ -130,7 +213,17 @@ export default function LoanDetailPage() {
   const router = useRouter();
   const [adminRemarks, setAdminRemarks] = React.useState<string>("");
   const [adminParentName, setAdminParentName] = React.useState<string>("");
+  const [adminMotherName, setAdminMotherName] = React.useState<string>("");
   const [adminCibilScore, setAdminCibilScore] = React.useState<string>("");
+  const [adminMotherCibilScore, setAdminMotherCibilScore] = React.useState<string>("");
+  const [adminStudentCibilScore, setAdminStudentCibilScore] = React.useState<string>("");
+  const [pendingCibilProof, setPendingCibilProof] = React.useState<CibilProofUpload | null>(null);
+  const [cibilProofRemoved, setCibilProofRemoved] = React.useState(false);
+  const [adminBankLogins, setAdminBankLogins] = React.useState<BankLoginRow[]>([]);
+  const todayIsoDate = React.useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }, []);
   const [transitionNote, setTransitionNote] = React.useState<string>("");
   const [isAdminSaving, setIsAdminSaving] = React.useState(false);
   const [adminSaveSuccess, setAdminSaveSuccess] = React.useState<string | null>(null);
@@ -145,7 +238,10 @@ export default function LoanDetailPage() {
   const [corrCountry, setCorrCountry] = React.useState("");
   const [corrLoanAmount, setCorrLoanAmount] = React.useState<number>(0);
   const [corrParentName, setCorrParentName] = React.useState("");
+  const [corrMotherName, setCorrMotherName] = React.useState("");
   const [corrCibilScore, setCorrCibilScore] = React.useState("");
+  const [corrMotherCibilScore, setCorrMotherCibilScore] = React.useState("");
+  const [corrStudentCibilScore, setCorrStudentCibilScore] = React.useState("");
   const [corrIntakeMonth, setCorrIntakeMonth] = React.useState("");
   const [corrIntakeYear, setCorrIntakeYear] = React.useState<number>(2025);
   const [corrIncomeSource, setCorrIncomeSource] = React.useState("");
@@ -184,9 +280,30 @@ export default function LoanDetailPage() {
         setAdminStatus(l.status);
         setAdminRemarks(l.adminRemarks || "");
         setAdminParentName(l.parentName || "");
+        setAdminMotherName(l.motherName || "");
         setAdminCibilScore(
           l.cibilScore !== undefined && l.cibilScore !== null ? String(l.cibilScore) : ""
         );
+        setAdminMotherCibilScore(
+          l.motherCibilScore !== undefined && l.motherCibilScore !== null
+            ? String(l.motherCibilScore)
+            : ""
+        );
+        setAdminStudentCibilScore(
+          l.studentCibilScore !== undefined && l.studentCibilScore !== null
+            ? String(l.studentCibilScore)
+            : ""
+        );
+        const initialBankLogins = normalizeBankRows(l.bankLogins);
+        setAdminBankLogins(
+          initialBankLogins.length > 0
+            ? initialBankLogins
+            : l.status === "Logged in"
+            ? [{ bankName: "", loggedInDate: "", applicationNumber: "", decision: "Pending" }]
+            : []
+        );
+        setPendingCibilProof(null);
+        setCibilProofRemoved(false);
 
         // Sync correction form
         setCorrStudentName(l.studentName || "");
@@ -195,8 +312,19 @@ export default function LoanDetailPage() {
         setCorrCountry(l.country || "");
         setCorrLoanAmount(l.loanAmount || 0);
         setCorrParentName(l.parentName || "");
+        setCorrMotherName(l.motherName || "");
         setCorrCibilScore(
           l.cibilScore !== undefined && l.cibilScore !== null ? String(l.cibilScore) : ""
+        );
+        setCorrMotherCibilScore(
+          l.motherCibilScore !== undefined && l.motherCibilScore !== null
+            ? String(l.motherCibilScore)
+            : ""
+        );
+        setCorrStudentCibilScore(
+          l.studentCibilScore !== undefined && l.studentCibilScore !== null
+            ? String(l.studentCibilScore)
+            : ""
         );
         setCorrIntakeMonth(l.intakeMonth || "");
         setCorrIntakeYear(l.intakeYear || 2025);
@@ -226,11 +354,27 @@ export default function LoanDetailPage() {
     (adminStatus !== loan.status ||
       adminRemarks !== (loan.adminRemarks || "") ||
       adminParentName !== (loan.parentName || "") ||
+      adminMotherName !== (loan.motherName || "") ||
       adminCibilScore !==
         (loan.cibilScore !== undefined && loan.cibilScore !== null ? String(loan.cibilScore) : "") ||
+      adminMotherCibilScore !==
+        (loan.motherCibilScore !== undefined && loan.motherCibilScore !== null
+          ? String(loan.motherCibilScore)
+          : "") ||
+      adminStudentCibilScore !==
+        (loan.studentCibilScore !== undefined && loan.studentCibilScore !== null
+          ? String(loan.studentCibilScore)
+          : "") ||
+      JSON.stringify(
+        adminBankLogins.filter(
+          (r) => r.bankName.trim() || r.loggedInDate.trim() || r.applicationNumber.trim()
+        )
+      ) !== JSON.stringify(normalizeBankRows(loan.bankLogins)) ||
+      pendingCibilProof !== null ||
+      (cibilProofRemoved && Boolean(loan.cibilProof)) ||
       transitionNote.trim().length > 0);
 
-  // Handle Admin update: Status, Admin Remarks, Parent Name, CIBIL Score
+  // Handle Admin update: Status, Admin Remarks, Parent Name, CIBIL Scores
   const handleSaveAdminDecision = async () => {
     if (!loan) return;
     setIsAdminSaving(true);
@@ -238,17 +382,34 @@ export default function LoanDetailPage() {
     setAdminSaveError(null);
 
     try {
-      const parsedCibil =
-        adminCibilScore.trim() === "" || isNaN(Number(adminCibilScore.trim()))
-          ? null
-          : Number(adminCibilScore.trim());
-
       const payload: Record<string, unknown> = {
         status: adminStatus,
         adminRemarks: adminRemarks,
         parentName: adminParentName.trim(),
-        cibilScore: parsedCibil,
+        motherName: adminMotherName.trim(),
+        cibilScore: parseCibilInputValue(adminCibilScore),
+        motherCibilScore: parseCibilInputValue(adminMotherCibilScore),
+        studentCibilScore: parseCibilInputValue(adminStudentCibilScore),
+        bankLogins: adminBankLogins
+          .map((r) => ({
+            bankName: r.bankName.trim(),
+            loggedInDate: r.loggedInDate.trim(),
+            applicationNumber: r.applicationNumber.trim(),
+            decision: r.decision,
+          }))
+          .filter((r) => r.bankName || r.loggedInDate || r.applicationNumber),
       };
+
+      if (pendingCibilProof) {
+        payload.cibilProof = {
+          fileName: pendingCibilProof.fileName,
+          mimeType: pendingCibilProof.mimeType,
+          size: pendingCibilProof.size,
+          dataUrl: pendingCibilProof.dataUrl,
+        };
+      } else if (cibilProofRemoved) {
+        payload.cibilProof = null;
+      }
 
       if (transitionNote.trim()) {
         payload.statusRemarks = transitionNote.trim();
@@ -271,13 +432,34 @@ export default function LoanDetailPage() {
       setAdminStatus(data.data.status);
       setAdminRemarks(data.data.adminRemarks || "");
       setAdminParentName(data.data.parentName || "");
+      setAdminMotherName(data.data.motherName || "");
       setAdminCibilScore(
         data.data.cibilScore !== undefined && data.data.cibilScore !== null
           ? String(data.data.cibilScore)
           : ""
       );
+      setAdminMotherCibilScore(
+        data.data.motherCibilScore !== undefined && data.data.motherCibilScore !== null
+          ? String(data.data.motherCibilScore)
+          : ""
+      );
+      setAdminStudentCibilScore(
+        data.data.studentCibilScore !== undefined && data.data.studentCibilScore !== null
+          ? String(data.data.studentCibilScore)
+          : ""
+      );
+      const savedBanks = normalizeBankRows(data.data.bankLogins);
+      setAdminBankLogins(
+        savedBanks.length > 0
+          ? savedBanks
+          : data.data.status === "Logged in"
+          ? [{ bankName: "", loggedInDate: "", applicationNumber: "", decision: "Pending" }]
+          : []
+      );
+      setPendingCibilProof(null);
+      setCibilProofRemoved(false);
       setTransitionNote("");
-      setAdminSaveSuccess("Administrative decision, Parent Name, and CIBIL score updated successfully.");
+      setAdminSaveSuccess("Administrative decision, Parent Name, and CIBIL scores updated successfully.");
       toast.success(`Workflow status updated to '${adminStatus}'`);
       setTimeout(() => setAdminSaveSuccess(null), 5000);
     } catch {
@@ -306,10 +488,10 @@ export default function LoanDetailPage() {
           country: corrCountry.trim(),
           loanAmount: Number(corrLoanAmount),
           parentName: corrParentName.trim(),
-          cibilScore:
-            corrCibilScore.trim() === "" || isNaN(Number(corrCibilScore.trim()))
-              ? null
-              : Number(corrCibilScore.trim()),
+          motherName: corrMotherName.trim(),
+          cibilScore: parseCibilInputValue(corrCibilScore),
+          motherCibilScore: parseCibilInputValue(corrMotherCibilScore),
+          studentCibilScore: parseCibilInputValue(corrStudentCibilScore),
           intakeMonth: corrIntakeMonth,
           intakeYear: Number(corrIntakeYear),
           parentGuardianIncomeSource: corrIncomeSource.trim(),
@@ -769,51 +951,87 @@ export default function LoanDetailPage() {
                 </div>
                 <div className="flex justify-between items-center py-1.5 border-b border-border/40">
                   <span className="text-muted-foreground flex items-center gap-1.5">
-                    <span>CIBIL Score:</span>
+                    <span>Mother Name:</span>
                     <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/10 font-normal flex items-center gap-0.5">
                       <Lock className="h-2.5 w-2.5" /> Admin Only
                     </Badge>
                   </span>
-                  {loan.cibilScore !== undefined && loan.cibilScore !== null ? (
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`font-mono font-bold text-xs ${
-                          loan.cibilScore >= 750
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : loan.cibilScore >= 650
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-rose-600 dark:text-rose-400"
-                        }`}
-                      >
-                        {loan.cibilScore}
+                  <span className="font-semibold text-foreground">
+                    {loan.motherName ? (
+                      loan.motherName
+                    ) : (
+                      <span className="text-muted-foreground italic text-[11px] font-normal">
+                        Pending Admin Entry
                       </span>
-                      <Badge
+                    )}
+                  </span>
+                </div>
+                {[
+                  { label: "CIBIL Score:", value: loan.cibilScore },
+                  { label: "Mother CIBIL Score:", value: loan.motherCibilScore },
+                  { label: "Student Self CIBIL Score:", value: loan.studentCibilScore },
+                ].map((item) => {
+                  const hasScore = item.value !== undefined && item.value !== null;
+                  const rating = hasScore ? formatCibilRating(Number(item.value)) : null;
+                  return (
+                    <div key={item.label} className="flex justify-between items-center py-1.5 border-b border-border/40">
+                      <span className="text-muted-foreground flex items-center gap-1.5">
+                        <span>{item.label}</span>
+                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/10 font-normal flex items-center gap-0.5">
+                          <Lock className="h-2.5 w-2.5" /> Admin Only
+                        </Badge>
+                      </span>
+                      {hasScore && rating ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className={`font-mono font-bold text-xs ${rating.colorClass}`}>
+                            {item.value}
+                          </span>
+                          <Badge variant="outline" className={`text-[9px] px-1.5 py-0 ${rating.badgeClass}`}>
+                            {rating.label}
+                          </Badge>
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground italic text-[11px] font-normal">
+                          Pending Admin Entry
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="flex justify-between items-center py-1.5 border-b border-border/40">
+                  <span className="text-muted-foreground">Proof of Cibil Score:</span>
+                  {loan.cibilProof ? (
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-foreground truncate max-w-[180px]">
+                        {loan.cibilProof.fileName}
+                      </span>
+                      <Button
+                        type="button"
                         variant="outline"
-                        className={`text-[9px] px-1.5 py-0 ${
-                          loan.cibilScore >= 750
-                            ? "border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
-                            : loan.cibilScore >= 650
-                            ? "border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10"
-                            : "border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10"
-                        }`}
+                        size="sm"
+                        onClick={() =>
+                          window.open(`/api/loans/${loan._id}/cibil-proof`, "_blank", "noopener,noreferrer")
+                        }
+                        className="h-6 px-2 text-[10px] gap-1"
                       >
-                        {loan.cibilScore >= 750
-                          ? "Excellent"
-                          : loan.cibilScore >= 650
-                          ? "Good"
-                          : "Low / Review"}
-                      </Badge>
+                        <ExternalLink className="h-3 w-3" />
+                        <span>View</span>
+                      </Button>
                     </div>
                   ) : (
-                    <span className="text-muted-foreground italic text-[11px] font-normal">
-                      Pending Admin Entry
-                    </span>
+                    <span className="italic text-muted-foreground font-normal">Not Attached</span>
                   )}
                 </div>
-                <div className="flex justify-between py-1.5">
+                <div className="flex justify-between py-1.5 border-b border-border/40">
                   <span className="text-muted-foreground">Originating Branch:</span>
                   <span className="font-medium text-foreground">
                     {loan.branchId?.name} ({loan.branchId?.code})
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5">
+                  <span className="text-muted-foreground">Counselor Name:</span>
+                  <span className="font-semibold text-foreground">
+                    {loan.counselorName || "Not Specified"}
                   </span>
                 </div>
                 {!isAdminOrSuper && (
@@ -941,7 +1159,15 @@ export default function LoanDetailPage() {
                   </label>
                   <Select
                     value={adminStatus}
-                    onChange={(e) => setAdminStatus(e.target.value as WorkflowStatus)}
+                    onChange={(e) => {
+                      const nextStatus = e.target.value as WorkflowStatus;
+                      setAdminStatus(nextStatus);
+                      if (nextStatus === "Logged in" && adminBankLogins.length === 0) {
+                        setAdminBankLogins([
+                          { bankName: "", loggedInDate: "", applicationNumber: "", decision: "Pending" },
+                        ]);
+                      }
+                    }}
                     className="h-9 text-xs font-medium"
                   >
                     {WORKFLOW_STATUSES.map((st) => (
@@ -951,6 +1177,187 @@ export default function LoanDetailPage() {
                     ))}
                   </Select>
                 </div>
+
+                {/* Bank Login & Follow-Up Tracker (Opens when Logged in is selected or saved rows exist) */}
+                {(adminStatus === "Logged in" || adminBankLogins.length > 0) && (
+                  <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-500/20 pb-2.5">
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <Landmark className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                          <span className="text-xs font-bold text-foreground">
+                            Bank Login &amp; Application Tracking
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          Record bank login details and mark Approved or Rejected after follow-up with each bank
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setAdminBankLogins((prev) => [
+                            ...prev,
+                            { bankName: "", loggedInDate: "", applicationNumber: "", decision: "Pending" },
+                          ])
+                        }
+                        className="h-8 gap-1.5 text-xs font-semibold border-amber-500/40 hover:bg-amber-500/10 shrink-0"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add More</span>
+                      </Button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {adminBankLogins.map((row, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-border/70 bg-background/80 p-3 space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-foreground/80">
+                              Bank Entry #{idx + 1}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={row.decision === "Approved" ? "default" : "outline"}
+                                onClick={() =>
+                                  setAdminBankLogins((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? {
+                                            ...item,
+                                            decision: item.decision === "Approved" ? "Pending" : "Approved",
+                                          }
+                                        : item
+                                    )
+                                  )
+                                }
+                                className={`h-7 px-2.5 text-[11px] gap-1 ${
+                                  row.decision === "Approved"
+                                    ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
+                                    : "text-emerald-700 dark:text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/10"
+                                }`}
+                              >
+                                <CheckCircle2 className="h-3 w-3" />
+                                <span>Approved</span>
+                              </Button>
+
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={row.decision === "Rejected" ? "default" : "outline"}
+                                onClick={() =>
+                                  setAdminBankLogins((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? {
+                                            ...item,
+                                            decision: item.decision === "Rejected" ? "Pending" : "Rejected",
+                                          }
+                                        : item
+                                    )
+                                  )
+                                }
+                                className={`h-7 px-2.5 text-[11px] gap-1 ${
+                                  row.decision === "Rejected"
+                                    ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600"
+                                    : "text-rose-700 dark:text-rose-400 border-rose-500/40 hover:bg-rose-500/10"
+                                }`}
+                              >
+                                <XCircle className="h-3 w-3" />
+                                <span>Rejected</span>
+                              </Button>
+
+                              {(adminBankLogins.length > 1 || adminStatus !== "Logged in") && (
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    setAdminBankLogins((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                  title="Remove row"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-3">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-foreground">
+                                1. Bank Name
+                              </label>
+                              <Input
+                                type="text"
+                                placeholder="e.g. SBI, HDFC Bank, Axis Bank"
+                                value={row.bankName}
+                                onChange={(e) =>
+                                  setAdminBankLogins((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, bankName: e.target.value } : item
+                                    )
+                                  )
+                                }
+                                className="h-8 text-xs bg-background"
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-foreground">
+                                2. Date of Logged in
+                              </label>
+                              <Input
+                                type="date"
+                                min={todayIsoDate}
+                                value={row.loggedInDate}
+                                onChange={(e) => {
+                                  const nextDate = e.target.value;
+                                  if (nextDate && nextDate < todayIsoDate) {
+                                    toast.error("Back-dated Date of Logged in is not allowed.");
+                                    return;
+                                  }
+                                  setAdminBankLogins((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, loggedInDate: nextDate } : item
+                                    )
+                                  );
+                                }}
+                                className="h-8 text-xs bg-background font-mono"
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-foreground">
+                                3. Application Number
+                              </label>
+                              <Input
+                                type="text"
+                                placeholder="e.g. APP-2026-88412"
+                                value={row.applicationNumber}
+                                onChange={(e) =>
+                                  setAdminBankLogins((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, applicationNumber: e.target.value } : item
+                                    )
+                                  )
+                                }
+                                className="h-8 text-xs bg-background font-mono"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Admin-Only Verification Fields: Parent Name & CIBIL Score */}
                 <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-3">
@@ -967,68 +1374,229 @@ export default function LoanDetailPage() {
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2 pt-1">
-                    {/* Parent Name */}
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-                        <span>Parent Name</span>
-                        <span className="text-[10px] text-muted-foreground">Co-Borrower / Guardian</span>
+                    {/* Parent Name & Mother Name */}
+                    {[
+                      {
+                        label: "Parent Name",
+                        hint: "Co-Borrower / Guardian",
+                        placeholder: "e.g. Ramesh Deshmukh",
+                        value: adminParentName,
+                        onChange: setAdminParentName,
+                      },
+                      {
+                        label: "Mother Name",
+                        hint: "Mother / Co-Applicant",
+                        placeholder: "e.g. Sunita Deshmukh",
+                        value: adminMotherName,
+                        onChange: setAdminMotherName,
+                      },
+                    ].map((nameField) => (
+                      <div key={nameField.label} className="space-y-1.5">
+                        <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                          <span>{nameField.label}</span>
+                          <span className="text-[10px] text-muted-foreground">{nameField.hint}</span>
+                        </label>
+                        <Input
+                          type="text"
+                          placeholder={nameField.placeholder}
+                          value={nameField.value}
+                          onChange={(e) => nameField.onChange(e.target.value)}
+                          className="h-9 text-xs bg-background"
+                        />
+                        <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                          <Lock className="h-2.5 w-2.5 text-muted-foreground/70" />
+                          Filled by Admin only • Branch users can view but cannot edit
+                        </p>
+                      </div>
+                    ))}
+
+                    {/* CIBIL Scores (Parent, Mother, Student Self) */}
+                    {[
+                      {
+                        label: "CIBIL Score",
+                        placeholder: "e.g. 785",
+                        value: adminCibilScore,
+                        onChange: setAdminCibilScore,
+                      },
+                      {
+                        label: "Mother CIBIL Score",
+                        placeholder: "e.g. 760",
+                        value: adminMotherCibilScore,
+                        onChange: setAdminMotherCibilScore,
+                      },
+                      {
+                        label: "Student Self CIBIL Score",
+                        placeholder: "e.g. 740",
+                        value: adminStudentCibilScore,
+                        onChange: setAdminStudentCibilScore,
+                      },
+                    ].map((field) => {
+                      const hasValid = field.value !== "" && !isNaN(Number(field.value));
+                      const rating = hasValid ? formatCibilRating(Number(field.value)) : null;
+                      return (
+                        <div key={field.label} className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              <span>{field.label}</span>
+                              {rating && (
+                                <Badge variant="outline" className={`text-[9px] px-1.5 py-0 ${rating.badgeClass}`}>
+                                  {rating.label}
+                                </Badge>
+                              )}
+                            </label>
+                            <span className="text-[10px] text-muted-foreground font-mono">Range: 300 - 900</span>
+                          </div>
+                          <Input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={3}
+                            placeholder={field.placeholder}
+                            value={field.value}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
+                              field.onChange(digits);
+                            }}
+                            className="h-9 font-mono text-xs font-semibold bg-background"
+                          />
+                          <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                            <Lock className="h-2.5 w-2.5 text-muted-foreground/70" />
+                            Filled by Admin only • Branch users can view but cannot edit
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Optional Proof of Cibil Score Attachment */}
+                  <div className="pt-2 border-t border-primary/15 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                        <FileText className="h-3.5 w-3.5 text-primary" />
+                        <span>Proof of Cibil Score</span>
+                        <span className="text-[10px] font-normal text-muted-foreground">(Optional)</span>
                       </label>
-                      <Input
-                        type="text"
-                        placeholder="e.g. Ramesh Deshmukh"
-                        value={adminParentName}
-                        onChange={(e) => setAdminParentName(e.target.value)}
-                        className="h-9 text-xs bg-background"
-                      />
-                      <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-                        <Lock className="h-2.5 w-2.5 text-muted-foreground/70" />
-                        Filled by Admin only • Branch users can view but cannot edit
-                      </p>
+                      <span className="text-[10px] text-muted-foreground">PDF, JPG, PNG, WEBP • Max 2 MB</span>
                     </div>
 
-                    {/* CIBIL Score */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                          <span>CIBIL Score</span>
-                          {adminCibilScore && !isNaN(Number(adminCibilScore)) && (
-                            <Badge
-                              variant="outline"
-                              className={`text-[9px] px-1.5 py-0 ${
-                                Number(adminCibilScore) >= 750
-                                  ? "border-emerald-500/30 text-emerald-600 bg-emerald-500/10"
-                                  : Number(adminCibilScore) >= 650
-                                  ? "border-amber-500/30 text-amber-600 bg-amber-500/10"
-                                  : "border-rose-500/30 text-rose-600 bg-rose-500/10"
-                              }`}
-                            >
-                              {Number(adminCibilScore) >= 750
-                                ? "Excellent"
-                                : Number(adminCibilScore) >= 650
-                                ? "Good"
-                                : "Low / Review"}
-                            </Badge>
-                          )}
+                    {(() => {
+                      const activeProof: CibilProofMeta | null =
+                        pendingCibilProof || (!cibilProofRemoved ? loan.cibilProof || null : null);
+
+                      if (activeProof) {
+                        return (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border/80 bg-background/90 px-3 py-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                <FileText className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-foreground truncate">
+                                  {activeProof.fileName}
+                                </p>
+                                <p className="text-[10px] text-muted-foreground font-mono">
+                                  {formatFileSize(activeProof.size)}
+                                  {pendingCibilProof ? " • Ready to save" : " • Saved"}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={async () => {
+                                  if (pendingCibilProof) {
+                                    const blob = await fetch(pendingCibilProof.dataUrl).then((r) => r.blob());
+                                    const url = URL.createObjectURL(blob);
+                                    window.open(url, "_blank", "noopener,noreferrer");
+                                  } else {
+                                    window.open(`/api/loans/${loan._id}/cibil-proof`, "_blank", "noopener,noreferrer");
+                                  }
+                                }}
+                                className="h-7 px-2.5 text-[11px] gap-1"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                <span>View</span>
+                              </Button>
+
+                              {!pendingCibilProof && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  asChild
+                                  className="h-7 px-2.5 text-[11px] gap-1"
+                                >
+                                  <a href={`/api/loans/${loan._id}/cibil-proof?download=1`} download={activeProof.fileName}>
+                                    <Download className="h-3 w-3" />
+                                    <span>Download</span>
+                                  </a>
+                                </Button>
+                              )}
+
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setPendingCibilProof(null);
+                                  if (loan.cibilProof) setCibilProofRemoved(true);
+                                }}
+                                className="h-7 px-2 text-[11px] text-rose-600 hover:text-rose-700 hover:bg-rose-500/10 gap-1"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>Remove</span>
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-primary/35 bg-background/70 px-3.5 py-2.5 text-xs cursor-pointer hover:bg-background transition-colors">
+                          <span className="text-muted-foreground flex items-center gap-2">
+                            <Upload className="h-4 w-4 text-primary shrink-0" />
+                            <span>Attach Proof of Cibil Score (Optional)</span>
+                          </span>
+                          <span className="rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary shrink-0">
+                            Choose File
+                          </span>
+                          <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!file) return;
+                              const allowed = ["application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp"];
+                              if (!allowed.includes(file.type)) {
+                                toast.error("Only PDF, JPG, PNG, or WEBP files are allowed for Proof of Cibil Score.");
+                                return;
+                              }
+                              if (file.size > 2 * 1024 * 1024) {
+                                toast.error("Proof of Cibil Score file must be 2 MB or smaller.");
+                                return;
+                              }
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                if (typeof reader.result === "string") {
+                                  setPendingCibilProof({
+                                    fileName: file.name,
+                                    mimeType: file.type,
+                                    size: file.size,
+                                    dataUrl: reader.result,
+                                  });
+                                  setCibilProofRemoved(false);
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
                         </label>
-                        <span className="text-[10px] text-muted-foreground font-mono">Range: 300 - 900</span>
-                      </div>
-                      <Input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={3}
-                        placeholder="e.g. 785"
-                        value={adminCibilScore}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
-                          setAdminCibilScore(digits);
-                        }}
-                        className="h-9 font-mono text-xs font-semibold bg-background"
-                      />
-                      <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-                        <Lock className="h-2.5 w-2.5 text-muted-foreground/70" />
-                        Filled by Admin only • Branch users can view but cannot edit
-                      </p>
-                    </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -1098,11 +1666,32 @@ export default function LoanDetailPage() {
                           setAdminStatus(loan.status);
                           setAdminRemarks(loan.adminRemarks || "");
                           setAdminParentName(loan.parentName || "");
+                          setAdminMotherName(loan.motherName || "");
                           setAdminCibilScore(
                             loan.cibilScore !== undefined && loan.cibilScore !== null
                               ? String(loan.cibilScore)
                               : ""
                           );
+                          setAdminMotherCibilScore(
+                            loan.motherCibilScore !== undefined && loan.motherCibilScore !== null
+                              ? String(loan.motherCibilScore)
+                              : ""
+                          );
+                          setAdminStudentCibilScore(
+                            loan.studentCibilScore !== undefined && loan.studentCibilScore !== null
+                              ? String(loan.studentCibilScore)
+                              : ""
+                          );
+                          const resetBanks = normalizeBankRows(loan.bankLogins);
+                          setAdminBankLogins(
+                            resetBanks.length > 0
+                              ? resetBanks
+                              : loan.status === "Logged in"
+                              ? [{ bankName: "", loggedInDate: "", applicationNumber: "", decision: "Pending" }]
+                              : []
+                          );
+                          setPendingCibilProof(null);
+                          setCibilProofRemoved(false);
                           setTransitionNote("");
                         }}
                         disabled={isAdminSaving}
@@ -1178,41 +1767,107 @@ export default function LoanDetailPage() {
                   </span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-border/40">
-                  <span className="text-muted-foreground">Admin Verified CIBIL Score:</span>
-                  {loan.cibilScore !== undefined && loan.cibilScore !== null ? (
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`font-mono font-bold text-xs ${
-                          loan.cibilScore >= 750
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : loan.cibilScore >= 650
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-rose-600 dark:text-rose-400"
-                        }`}
-                      >
-                        {loan.cibilScore}
+                  <span className="text-muted-foreground">Admin Verified Mother Name:</span>
+                  <span className="font-semibold text-foreground">
+                    {loan.motherName ? (
+                      loan.motherName
+                    ) : (
+                      <span className="italic text-muted-foreground font-normal">Pending Admin Entry</span>
+                    )}
+                  </span>
+                </div>
+                {[
+                  { label: "Admin Verified CIBIL Score:", value: loan.cibilScore },
+                  { label: "Admin Verified Mother CIBIL Score:", value: loan.motherCibilScore },
+                  { label: "Admin Verified Student Self CIBIL Score:", value: loan.studentCibilScore },
+                ].map((item) => {
+                  const hasScore = item.value !== undefined && item.value !== null;
+                  const rating = hasScore ? formatCibilRating(Number(item.value)) : null;
+                  return (
+                    <div key={item.label} className="flex justify-between py-1.5 border-b border-border/40">
+                      <span className="text-muted-foreground">{item.label}</span>
+                      {hasScore && rating ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className={`font-mono font-bold text-xs ${rating.colorClass}`}>
+                            {item.value}
+                          </span>
+                          <Badge variant="outline" className={`text-[9px] px-1.5 py-0 ${rating.badgeClass}`}>
+                            {rating.label}
+                          </Badge>
+                        </div>
+                      ) : (
+                        <span className="italic text-muted-foreground font-normal">Pending Admin Entry</span>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="flex justify-between items-center py-1.5 border-b border-border/40">
+                  <span className="text-muted-foreground">Proof of Cibil Score:</span>
+                  {loan.cibilProof ? (
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-foreground truncate max-w-[180px]">
+                        {loan.cibilProof.fileName}
                       </span>
-                      <Badge
+                      <Button
+                        type="button"
                         variant="outline"
-                        className={`text-[9px] px-1.5 py-0 ${
-                          loan.cibilScore >= 750
-                            ? "border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
-                            : loan.cibilScore >= 650
-                            ? "border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10"
-                            : "border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10"
-                        }`}
+                        size="sm"
+                        onClick={() =>
+                          window.open(`/api/loans/${loan._id}/cibil-proof`, "_blank", "noopener,noreferrer")
+                        }
+                        className="h-6 px-2 text-[10px] gap-1"
                       >
-                        {loan.cibilScore >= 750 ? "Excellent" : loan.cibilScore >= 650 ? "Good" : "Low / Review"}
-                      </Badge>
+                        <ExternalLink className="h-3 w-3" />
+                        <span>View</span>
+                      </Button>
                     </div>
                   ) : (
-                    <span className="italic text-muted-foreground font-normal">Pending Admin Entry</span>
+                    <span className="italic text-muted-foreground font-normal">Not Attached</span>
                   )}
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-border/40">
                   <span className="text-muted-foreground">Current Operational Status:</span>
                   <span className="font-semibold text-foreground">{loan.status}</span>
                 </div>
+                {Array.isArray(loan.bankLogins) && loan.bankLogins.length > 0 && (
+                  <div className="space-y-2 py-1.5 border-b border-border/40">
+                    <span className="text-muted-foreground font-medium block">
+                      Bank Login &amp; Application Tracking:
+                    </span>
+                    <div className="overflow-x-auto rounded-xl border border-border/60">
+                      <table className="w-full text-left text-[11px] border-collapse">
+                        <thead>
+                          <tr className="border-b border-border/60 bg-muted/40 text-muted-foreground font-semibold">
+                            <th className="py-2 px-3">Bank Name</th>
+                            <th className="py-2 px-3">Date of Logged in</th>
+                            <th className="py-2 px-3">Application Number</th>
+                            <th className="py-2 px-3 text-right">Bank Decision</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/40">
+                          {loan.bankLogins.map((entry, idx) => (
+                            <tr key={entry._id || String(idx)}>
+                              <td className="py-2 px-3 font-semibold text-foreground">
+                                {entry.bankName || "—"}
+                              </td>
+                              <td className="py-2 px-3 font-mono text-muted-foreground">
+                                {entry.loggedInDate ? formatDate(entry.loggedInDate) : "—"}
+                              </td>
+                              <td className="py-2 px-3 font-mono text-foreground">
+                                {entry.applicationNumber || "—"}
+                              </td>
+                              <td className="py-2 px-3 text-right">
+                                <Badge variant={getBankDecisionBadgeVariant(entry.decision)} className="text-[10px]">
+                                  {entry.decision}
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
                 <div>
                   <span className="text-muted-foreground block mb-1.5 font-medium">
                     Central Admin Remarks:
@@ -1298,7 +1953,9 @@ export default function LoanDetailPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           {/* Status Transition Pill: fromStatus -> toStatus */}
                           <div className="flex items-center gap-1.5">
-                            {item.fromStatus && item.fromStatus !== "None" ? (
+                            {item.fromStatus &&
+                            item.fromStatus !== "None" &&
+                            item.fromStatus !== item.toStatus ? (
                               <>
                                 <Badge variant={getStatusBadgeVariant(item.fromStatus)} className="text-[10px] py-0 px-1.5 font-medium">
                                   {item.fromStatus}
@@ -1309,6 +1966,11 @@ export default function LoanDetailPage() {
                             <Badge variant={getStatusBadgeVariant(item.toStatus)} className="text-[11px] py-0.5 px-2 font-semibold">
                               {item.toStatus}
                             </Badge>
+                            {item.fromStatus === item.toStatus && (
+                              <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-medium border-primary/30 text-primary">
+                                Admin Remark
+                              </Badge>
+                            )}
                           </div>
 
                           {/* Timestamp */}
@@ -1469,6 +2131,18 @@ export default function LoanDetailPage() {
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-foreground">
+                    Mother Name
+                  </label>
+                  <Input
+                    value={corrMotherName}
+                    onChange={(e) => setCorrMotherName(e.target.value)}
+                    className="h-9 text-xs"
+                    placeholder="Mother Name"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">
                     CIBIL Score (300 - 900)
                   </label>
                   <Input
@@ -1481,6 +2155,40 @@ export default function LoanDetailPage() {
                     }
                     className="h-9 text-xs font-mono"
                     placeholder="750"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">
+                    Mother CIBIL Score (300 - 900)
+                  </label>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={3}
+                    value={corrMotherCibilScore}
+                    onChange={(e) =>
+                      setCorrMotherCibilScore(e.target.value.replace(/\D/g, "").slice(0, 3))
+                    }
+                    className="h-9 text-xs font-mono"
+                    placeholder="760"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">
+                    Student Self CIBIL Score (300 - 900)
+                  </label>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={3}
+                    value={corrStudentCibilScore}
+                    onChange={(e) =>
+                      setCorrStudentCibilScore(e.target.value.replace(/\D/g, "").slice(0, 3))
+                    }
+                    className="h-9 text-xs font-mono"
+                    placeholder="740"
                   />
                 </div>
               </div>
@@ -1650,6 +2358,7 @@ export default function LoanDetailPage() {
             branchRemarks: loan.branchRemarks,
             sdmId: loan.sdmId,
             branchName: loan.branchId?.name,
+            counselorName: loan.counselorName,
           }}
         />
       )}

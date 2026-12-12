@@ -9,6 +9,7 @@ import { hasPermission } from "@/lib/rbac";
 import { logAuditEvent } from "@/lib/audit";
 
 const createLoanSchema = z.object({
+  counselorName: z.string().trim().min(2, "Counselor name is required").max(100),
   studentName: z.string().min(1, "Student name is required").trim(),
   contactNumber: z.string().min(10, "Contact number must be at least 10 digits").trim(),
   email: z.string().min(1, "Email is required").email("Invalid email address").trim(),
@@ -46,8 +47,9 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search");
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limitParam = parseInt(searchParams.get("limit") || "25", 10);
-    const limit = [10, 15, 25, 50, 100].includes(limitParam) ? limitParam : 25;
+    const limit = [5, 10, 15, 25, 50, 100].includes(limitParam) ? limitParam : 25;
     const skip = (page - 1) * limit;
+    const bucket = searchParams.get("bucket");
 
     const filter: Record<string, unknown> = {};
 
@@ -85,6 +87,10 @@ export async function GET(request: NextRequest) {
     // Status filter
     if (status) {
       filter.status = status;
+    } else if (bucket === "new") {
+      filter.status = { $in: ["Logged in", "Pending"] };
+    } else if (bucket === "older") {
+      filter.status = { $nin: ["Logged in", "Pending"] };
     }
 
     // Intake Month & Year filters
@@ -181,7 +187,7 @@ export async function GET(request: NextRequest) {
 
     const [loans, total] = await Promise.all([
       LoanApplication.find(filter)
-        .select("sdmId studentName contactNumber branchId course country loanAmount intakeMonth intakeYear currentStage status branchRemarks adminRemarks createdAt updatedAt")
+        .select("sdmId studentName contactNumber branchId counselorName course country loanAmount intakeMonth intakeYear currentStage status branchRemarks adminRemarks createdAt updatedAt")
         .populate("branchId", "name code status")
         .sort(sortConfig)
         .skip(skip)
@@ -296,6 +302,7 @@ export async function POST(request: NextRequest) {
       pincode: data.pincode || "",
       residentialAddress: data.residentialAddress || "",
       branchId: targetBranchId,
+      counselorName: data.counselorName,
       course: data.course,
       universityCollege: data.universityCollege || "",
       courseDuration: data.courseDuration || "",

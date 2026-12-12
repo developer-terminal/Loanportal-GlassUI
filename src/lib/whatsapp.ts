@@ -23,6 +23,7 @@ export interface LoanWhatsAppPayload {
   checklistUrl?: string;
   sdmId?: string;
   branchName?: string;
+  counselorName?: string;
 }
 
 /**
@@ -72,7 +73,6 @@ export function generateWhatsAppMessage(data: LoanWhatsAppPayload): string {
     year: "numeric",
   });
 
-  const studentMobile = cleanIndianPhoneNumber(data.contactNumber) || data.contactNumber || "N/A";
   const neetDisplay =
     data.neetScore !== undefined && data.neetScore !== null && data.neetScore !== ""
       ? `${data.neetScore} / 720 Marks`
@@ -83,12 +83,11 @@ export function generateWhatsAppMessage(data: LoanWhatsAppPayload): string {
     `----------------------------------------`,
     `*Application ID:* ${data.sdmId?.trim() || "(Assigned upon registration)"}`,
     `*Originating Branch:* ${data.branchName?.trim() || "Branch Office"}`,
+    `*Counselor Name:* ${data.counselorName?.trim() || "N/A"}`,
     `*Submission Date:* ${dateStr}`,
     ``,
     `*1. STUDENT APPLICANT DETAILS*`,
     `- Student Name: ${data.studentName?.trim() || "N/A"}`,
-    `- Contact Number: +91 ${studentMobile}`,
-    `- Email ID: ${data.email?.trim() || "N/A"}`,
     `- State / UT: ${data.state?.trim() || "N/A"}`,
     `- 6-Digit PIN Code: ${data.pincode?.trim() || "N/A"}`,
     `- Residential Address (as per Aadhaar): ${data.residentialAddress?.trim() || "N/A"}`,

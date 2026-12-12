@@ -41,6 +41,7 @@ import {
   INDIAN_STATES,
   CO_APPLICANT_RELATIONS,
   POPULAR_COUNTRIES,
+  COUNTRY_UNIVERSITIES,
   POPULAR_COURSES,
   COURSE_DURATIONS,
   INTAKE_MONTHS,
@@ -54,6 +55,11 @@ interface BranchOption {
   _id: string;
   name: string;
   code: string;
+}
+
+interface CounselorOption {
+  _id: string;
+  name: string;
 }
 
 function formatIndianLakhsCrores(num: number | undefined): string {
@@ -77,11 +83,15 @@ export default function NewLoanApplicationPage() {
   const router = useRouter();
   const { user: currentUser, isLoading: isLoadingUser } = useAuth();
   const [branches, setBranches] = React.useState<BranchOption[]>([]);
+  const [counselors, setCounselors] = React.useState<CounselorOption[]>([]);
+  const [isLoadingCounselors, setIsLoadingCounselors] = React.useState(false);
+  const [manualCounselorMode, setManualCounselorMode] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [whatsAppModalData, setWhatsAppModalData] = React.useState<LoanWhatsAppPayload | null>(null);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = React.useState(false);
   const [createdLoanId, setCreatedLoanId] = React.useState<string | null>(null);
+  const [manualUniversityMode, setManualUniversityMode] = React.useState(false);
 
   const {
     register,
@@ -95,6 +105,7 @@ export default function NewLoanApplicationPage() {
     mode: "onChange",
     reValidateMode: "onChange",
     defaultValues: {
+      counselorName: "",
       studentName: "",
       contactNumber: "",
       email: "",
@@ -169,7 +180,40 @@ export default function NewLoanApplicationPage() {
 
   const watchedAmount = useWatch({ control, name: "loanAmount" }) || 0;
   const watchedCountry = useWatch({ control, name: "country" }) || "";
+  const watchedUniversity = useWatch({ control, name: "universityCollege" }) || "";
   const watchedCourse = useWatch({ control, name: "course" }) || "";
+  const watchedBranchId = useWatch({ control, name: "branchId" }) || "";
+  const watchedCounselor = useWatch({ control, name: "counselorName" }) || "";
+
+  const counselorNames = React.useMemo(() => counselors.map((c) => c.name), [counselors]);
+  const isOtherCounselorSelected =
+    manualCounselorMode ||
+    (counselorNames.length > 0 &&
+      watchedCounselor.trim() !== "" &&
+      !counselorNames.includes(watchedCounselor));
+
+  const countryUniversities = React.useMemo(
+    () => COUNTRY_UNIVERSITIES[watchedCountry.trim().toLowerCase()] ?? [],
+    [watchedCountry]
+  );
+
+  const isOtherUniversitySelected =
+    manualUniversityMode ||
+    (countryUniversities.length > 0 &&
+      watchedUniversity.trim() !== "" &&
+      !countryUniversities.includes(watchedUniversity));
+
+  const handleCountryChange = React.useCallback(
+    (nextCountry: string) => {
+      const nextList = COUNTRY_UNIVERSITIES[nextCountry.trim().toLowerCase()] ?? [];
+      const currentUni = getValues("universityCollege").trim();
+      if (nextList.length > 0 && currentUni && !nextList.includes(currentUni)) {
+        setValue("universityCollege", "", { shouldValidate: false });
+      }
+      setManualUniversityMode(false);
+    },
+    [getValues, setValue]
+  );
 
   // Set default branch for branch officers
   React.useEffect(() => {
@@ -199,6 +243,40 @@ export default function NewLoanApplicationPage() {
     loadBranches();
   }, [isLoadingUser, currentUser]);
 
+  // Load counselors scoped strictly to current branch (or selected branch for SuperAdmin)
+  React.useEffect(() => {
+    if (isLoadingUser || !currentUser) return;
+    const isSuper = currentUser.role === "SUPERADMIN";
+    const targetBranch = isSuper ? watchedBranchId : currentUser.branchId || "";
+
+    let ignore = false;
+    async function loadCounselors() {
+      if (isSuper && !targetBranch) {
+        setCounselors([]);
+        return;
+      }
+      setIsLoadingCounselors(true);
+      try {
+        const query = isSuper && targetBranch ? `?branchId=${encodeURIComponent(targetBranch)}` : "";
+        const res = await apiFetch(`/api/counselors${query}`);
+        if (res.ok) {
+          const json = await res.json();
+          if (!ignore && json.success && Array.isArray(json.data)) {
+            setCounselors(json.data);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load counselors:", err);
+      } finally {
+        if (!ignore) setIsLoadingCounselors(false);
+      }
+    }
+    loadCounselors();
+    return () => {
+      ignore = true;
+    };
+  }, [isLoadingUser, currentUser, watchedBranchId]);
+
   const onSubmit = async (data: LoanFormData) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
@@ -206,6 +284,7 @@ export default function NewLoanApplicationPage() {
 
     try {
       const payload: Record<string, unknown> = {
+        counselorName: data.counselorName.trim(),
         studentName: data.studentName.trim(),
         contactNumber: data.contactNumber.trim(),
         email: data.email.trim().toLowerCase(),
@@ -280,6 +359,7 @@ export default function NewLoanApplicationPage() {
         branchRemarks: data.branchRemarks?.trim() || "",
         sdmId: createdSdmId,
         branchName: branchLabel,
+        counselorName: data.counselorName.trim(),
       });
       setIsWhatsAppOpen(true);
       setIsSubmitting(false);
@@ -326,6 +406,136 @@ export default function NewLoanApplicationPage() {
         )}
 
         <form onSubmit={handleSubmit((data) => onSubmit(data as LoanFormData))} className="space-y-6">
+          {/* Counselor Selection (Above Student Information) */}
+          <Card className="glass-card shadow-xs">
+            <CardHeader className="pb-3 border-b border-border/50">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                <Users className="h-4 w-4 text-primary" />
+                <span>Branch Counselor Assignment</span>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Select the handling counselor from your branch or choose Other to enter a counselor name manually
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-4">
+              <div className={`grid gap-4 ${!isBranchUser ? "md:grid-cols-2" : ""}`}>
+                {!isBranchUser && (
+                  <div className="space-y-1.5">
+                    <Label required>Originating Branch (SuperAdmin)</Label>
+                    <Select
+                      value={watchedBranchId}
+                      onChange={(e) => {
+                        setValue("branchId", e.target.value, { shouldValidate: true });
+                        setValue("counselorName", "", { shouldValidate: false });
+                        setManualCounselorMode(false);
+                      }}
+                      disabled={isSubmitting}
+                    >
+                      <option value="">Select Branch</option>
+                      {branches.map((b) => (
+                        <option key={b._id} value={b._id}>
+                          {b.name} ({b.code})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label required>Counselor Name</Label>
+                  {counselorNames.length > 0 ? (
+                    <>
+                      <div className="relative flex items-center">
+                        <Users className="absolute left-3.5 h-4 w-4 text-primary pointer-events-none z-10" />
+                        <Select
+                          value={isOtherCounselorSelected ? "__OTHER__" : watchedCounselor}
+                          onChange={(e) => {
+                            const selected = e.target.value;
+                            if (selected === "__OTHER__") {
+                              setManualCounselorMode(true);
+                              setValue("counselorName", "", { shouldValidate: false });
+                            } else {
+                              setManualCounselorMode(false);
+                              setValue("counselorName", selected, { shouldValidate: true });
+                            }
+                          }}
+                          className={`pl-10 text-sm ${errors.counselorName ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                          disabled={isSubmitting || isLoadingCounselors}
+                        >
+                          <option value="">
+                            {isLoadingCounselors ? "Loading counselors..." : "Select counselor name..."}
+                          </option>
+                          {counselorNames.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                          <option value="__OTHER__">Other</option>
+                        </Select>
+                      </div>
+                      {isOtherCounselorSelected && (
+                        <div className="relative flex items-center pt-1">
+                          <Users className="absolute left-3.5 top-1/2 -translate-y-1/2 mt-0.5 h-4 w-4 text-primary pointer-events-none z-10" />
+                          <Input
+                            placeholder="Enter counselor full name..."
+                            className={`pl-10 text-sm ${errors.counselorName ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                            {...register("counselorName")}
+                            disabled={isSubmitting}
+                            autoFocus
+                          />
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="relative flex items-center">
+                        <Users className="absolute left-3.5 h-4 w-4 text-primary pointer-events-none z-10" />
+                        <Select
+                          value={manualCounselorMode || watchedCounselor !== "" ? "__OTHER__" : ""}
+                          onChange={(e) => {
+                            if (e.target.value === "__OTHER__") {
+                              setManualCounselorMode(true);
+                              setValue("counselorName", "", { shouldValidate: false });
+                            } else {
+                              setManualCounselorMode(false);
+                              setValue("counselorName", "", { shouldValidate: true });
+                            }
+                          }}
+                          className={`pl-10 text-sm ${errors.counselorName ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                          disabled={isSubmitting || isLoadingCounselors}
+                        >
+                          <option value="">
+                            {isLoadingCounselors
+                              ? "Loading counselors..."
+                              : !isBranchUser && !watchedBranchId
+                              ? "Select a branch first or choose Other..."
+                              : "Select counselor or choose Other..."}
+                          </option>
+                          <option value="__OTHER__">Other</option>
+                        </Select>
+                      </div>
+                      {(manualCounselorMode || watchedCounselor !== "") && (
+                        <div className="relative flex items-center pt-1">
+                          <Users className="absolute left-3.5 top-1/2 -translate-y-1/2 mt-0.5 h-4 w-4 text-primary pointer-events-none z-10" />
+                          <Input
+                            placeholder="Enter counselor full name..."
+                            className={`pl-10 text-sm ${errors.counselorName ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                            {...register("counselorName")}
+                            disabled={isSubmitting}
+                            autoFocus
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {errors.counselorName && (
+                    <p className="text-[11px] text-destructive">{errors.counselorName.message}</p>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid gap-6 lg:grid-cols-2">
             {/* 1. Student & Contact Details */}
             <Card className="glass-card shadow-xs">
@@ -512,9 +722,13 @@ export default function NewLoanApplicationPage() {
                     <Globe className="absolute left-3.5 h-4 w-4 text-primary pointer-events-none z-10" />
                     <Input
                       list="country-suggestions"
-                      placeholder="e.g. Russia, Georgia, Kazakhstan..."
+                      placeholder="e.g. Russia, Guyana, Georgia, Kazakhstan..."
                       className={`pl-10 text-sm ${errors.country ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
-                      {...register("country")}
+                      {...register("country", {
+                        onChange: (e) => {
+                          handleCountryChange(e.target.value);
+                        },
+                      })}
                       disabled={isSubmitting}
                     />
                   </div>
@@ -524,13 +738,16 @@ export default function NewLoanApplicationPage() {
                     ))}
                   </datalist>
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {POPULAR_COUNTRIES.slice(0, 5).map((c) => (
+                    {POPULAR_COUNTRIES.slice(0, 6).map((c) => (
                       <button
                         type="button"
                         key={c}
-                        onClick={() => setValue("country", c, { shouldValidate: true })}
+                        onClick={() => {
+                          setValue("country", c, { shouldValidate: true });
+                          handleCountryChange(c);
+                        }}
                         className={`text-[11px] px-2.5 py-0.5 rounded-full border transition-all ${
-                          watchedCountry === c
+                          watchedCountry.trim().toLowerCase() === c.toLowerCase()
                             ? "bg-primary text-primary-foreground border-primary font-medium shadow-xs"
                             : "bg-muted/50 hover:bg-muted text-muted-foreground border-border/60"
                         }`}
@@ -547,15 +764,58 @@ export default function NewLoanApplicationPage() {
                 {/* University / College */}
                 <div className="space-y-1.5">
                   <Label required>University / College</Label>
-                  <div className="relative flex items-center">
-                    <Building2 className="absolute left-3.5 h-4 w-4 text-primary pointer-events-none z-10" />
-                    <Input
-                      placeholder="e.g. Bashkir State Medical University"
-                      className={`pl-10 text-sm ${errors.universityCollege ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
-                      {...register("universityCollege")}
-                      disabled={isSubmitting}
-                    />
-                  </div>
+                  {countryUniversities.length > 0 ? (
+                    <>
+                      <div className="relative flex items-center">
+                        <Building2 className="absolute left-3.5 h-4 w-4 text-primary pointer-events-none z-10" />
+                        <Select
+                          value={isOtherUniversitySelected ? "__OTHER__" : watchedUniversity}
+                          onChange={(e) => {
+                            const selected = e.target.value;
+                            if (selected === "__OTHER__") {
+                              setManualUniversityMode(true);
+                              setValue("universityCollege", "", { shouldValidate: false });
+                            } else {
+                              setManualUniversityMode(false);
+                              setValue("universityCollege", selected, { shouldValidate: true });
+                            }
+                          }}
+                          className={`pl-10 text-sm ${errors.universityCollege ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                          disabled={isSubmitting}
+                        >
+                          <option value="">Select university / college...</option>
+                          {countryUniversities.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                          <option value="__OTHER__">Other</option>
+                        </Select>
+                      </div>
+                      {isOtherUniversitySelected && (
+                        <div className="relative flex items-center pt-1">
+                          <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 mt-0.5 h-4 w-4 text-primary pointer-events-none z-10" />
+                          <Input
+                            placeholder="Enter university / college name..."
+                            className={`pl-10 text-sm ${errors.universityCollege ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                            {...register("universityCollege")}
+                            disabled={isSubmitting}
+                            autoFocus
+                          />
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="relative flex items-center">
+                      <Building2 className="absolute left-3.5 h-4 w-4 text-primary pointer-events-none z-10" />
+                      <Input
+                        placeholder="Enter university / college name..."
+                        className={`pl-10 text-sm ${errors.universityCollege ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                        {...register("universityCollege")}
+                        disabled={isSubmitting}
+                      />
+                    </div>
+                  )}
                   {errors.universityCollege && (
                     <p className="text-[11px] text-destructive">{errors.universityCollege.message}</p>
                   )}
@@ -793,21 +1053,6 @@ export default function NewLoanApplicationPage() {
                     Brief customer financial summary for bank loan sanctioning
                   </p>
                 </div>
-
-                {/* Originating Branch (Locked to branch for branch user, selectable by SuperAdmin) */}
-                {!isBranchUser && (
-                  <div className="space-y-1.5 pt-2 border-t border-border/50">
-                    <Label>Assign Originating Branch (SuperAdmin)</Label>
-                    <Select {...register("branchId")} disabled={isSubmitting}>
-                      <option value="">Select Branch</option>
-                      {branches.map((b) => (
-                        <option key={b._id} value={b._id}>
-                          {b.name} ({b.code})
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                )}
               </CardContent>
             </Card>
           </div>
@@ -856,6 +1101,7 @@ export default function NewLoanApplicationPage() {
                     coApplicantDetails: currentVals.coApplicantDetails?.trim() || "",
                     branchRemarks: currentVals.branchRemarks?.trim() || "",
                     branchName: branchLabel,
+                    counselorName: currentVals.counselorName?.trim() || "",
                   });
                   setIsWhatsAppOpen(true);
                 }}
