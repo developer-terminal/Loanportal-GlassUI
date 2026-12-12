@@ -7,7 +7,6 @@ import {
   Lock,
   Mail,
   ArrowRight,
-  ShieldCheck,
   AlertCircle,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -177,12 +176,6 @@ function LoginFormContent() {
             </button>
           </form>
         </div>
-      </div>
-
-      {/* Floating Liquid Glass Security Pill */}
-      <div className="inline-flex items-center gap-2 rounded-full bg-white/40 dark:bg-black/40 backdrop-blur-2xl border border-white/60 dark:border-white/20 px-4 py-1.5 text-xs font-semibold text-neutral-950 dark:text-white shadow-[0_10px_28px_rgba(0,0,0,0.2),inset_0_1px_1px_rgba(255,255,255,0.75)]">
-        <ShieldCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-        <span>Server-Side RBAC & Audit Logging Active</span>
       </div>
     </div>
   );
