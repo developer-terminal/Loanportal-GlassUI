@@ -59,6 +59,8 @@ export interface ILoanApplication extends Document {
   statusHistory: IStatusHistoryItem[];
   branchRemarks?: string;
   adminRemarks?: string;
+  isHistorical?: boolean;
+  adminReviewed?: boolean;
   createdBy: Types.ObjectId;
   updatedBy?: Types.ObjectId | null;
   createdAt: Date;
@@ -241,8 +243,8 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
       type: String,
       enum: {
         values: [
-          "Logged in",
           "In Process",
+          "Logged in",
           "Sanctioned",
           "Disbursed",
           "Deffered",
@@ -257,7 +259,7 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
         ],
         message: "Invalid workflow status",
       },
-      default: "Logged in",
+      default: "In Process",
       index: true,
     },
     statusHistory: [
@@ -279,6 +281,16 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
       type: String,
       default: "",
       trim: true,
+    },
+    isHistorical: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    adminReviewed: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
     createdBy: {
       type: Schema.Types.ObjectId,

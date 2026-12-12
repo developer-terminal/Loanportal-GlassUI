@@ -7,6 +7,11 @@ import { Branch } from "@/models/Branch";
 import { requireAuth } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { logAuditEvent } from "@/lib/audit";
+import {
+  INITIAL_WORKFLOW_STATUS,
+  buildNewApplicationsFilter,
+  buildOlderApplicationsFilter,
+} from "@/lib/loan-buckets";
 
 const createLoanSchema = z.object({
   counselorName: z.string().trim().min(2, "Counselor name is required").max(100),
@@ -84,13 +89,15 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const andConditions: Record<string, unknown>[] = [];
+
     // Status filter
     if (status) {
       filter.status = status;
     } else if (bucket === "new") {
-      filter.status = { $in: ["Logged in", "Pending"] };
+      Object.assign(filter, buildNewApplicationsFilter());
     } else if (bucket === "older") {
-      filter.status = { $nin: ["Logged in", "Pending"] };
+      andConditions.push(buildOlderApplicationsFilter());
     }
 
     // Intake Month & Year filters
@@ -119,13 +126,19 @@ export async function GET(request: NextRequest) {
     // Global search query (searches SDM ID, student name, contact number, course, country)
     if (search?.trim()) {
       const searchRegex = { $regex: escapeRegex(search.trim()), $options: "i" };
-      filter.$or = [
-        { sdmId: searchRegex },
-        { studentName: searchRegex },
-        { contactNumber: searchRegex },
-        { course: searchRegex },
-        { country: searchRegex },
-      ];
+      andConditions.push({
+        $or: [
+          { sdmId: searchRegex },
+          { studentName: searchRegex },
+          { contactNumber: searchRegex },
+          { course: searchRegex },
+          { country: searchRegex },
+        ],
+      });
+    }
+
+    if (andConditions.length > 0) {
+      filter.$and = andConditions;
     }
 
     // Date range filtering (presets: 30d, 90d, 6m, 1y, or custom startDate / endDate)
@@ -317,14 +330,16 @@ export async function POST(request: NextRequest) {
         data.parentGuardianIncomeSource ||
         (data.coApplicantDetails ? `Co-Applicant (${data.coApplicantRelation || "Parent"})` : "Family Income"),
       currentStage: data.currentStage || "Initial Inquiry",
-      status: "Logged in", // Always begins in Logged in
+      status: INITIAL_WORKFLOW_STATUS, // Always begins in In Process
+      isHistorical: false,
+      adminReviewed: false,
       statusHistory: [
         {
           fromStatus: "None",
-          toStatus: "Logged in",
+          toStatus: INITIAL_WORKFLOW_STATUS,
           changedBy: user.id,
           changedByName: user.name,
-          remarks: "Application logged in at branch",
+          remarks: "Application submitted by branch",
           timestamp: new Date(),
         },
       ],

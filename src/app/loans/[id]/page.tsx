@@ -209,7 +209,7 @@ export default function LoanDetailPage() {
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
   // Admin managed state
-  const [adminStatus, setAdminStatus] = React.useState<WorkflowStatus>("Logged in");
+  const [adminStatus, setAdminStatus] = React.useState<WorkflowStatus>("In Process");
   const router = useRouter();
   const [adminRemarks, setAdminRemarks] = React.useState<string>("");
   const [adminParentName, setAdminParentName] = React.useState<string>("");
@@ -1989,7 +1989,7 @@ export default function LoanDetailPage() {
 
                         {/* Remark attached */}
                         {item.remarks && (
-                          <p className="text-xs text-foreground/90 bg-muted/30 rounded-lg p-2 mt-1 italic border border-border/40">
+                          <p className="text-xs text-foreground/90 bg-muted/30 rounded-lg p-2 mt-1 italic border border-border/40 whitespace-pre-wrap">
                             &ldquo;{item.remarks}&rdquo;
                           </p>
                         )}

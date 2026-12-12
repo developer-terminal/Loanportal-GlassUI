@@ -10,8 +10,8 @@ import { logAuditEvent } from "@/lib/audit";
 import { INDIAN_PHONE_REGEX, INDIAN_PINCODE_REGEX } from "@/lib/validations/loan";
 
 const WORKFLOW_STATUS_VALUES = [
-  "Logged in",
   "In Process",
+  "Logged in",
   "Sanctioned",
   "Disbursed",
   "Deffered",
@@ -204,7 +204,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         : [
             {
               fromStatus: "None",
-              toStatus: loan.status || "Logged in",
+              toStatus: loan.status || "In Process",
               changedByName: (loan.createdBy as { name?: string })?.name || "Branch Officer",
               remarks: "Application registered at branch",
               timestamp: loan.createdAt,
@@ -574,12 +574,36 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
+    const adminAdjudicationKeys = [
+      "status",
+      "adminRemarks",
+      "parentName",
+      "motherName",
+      "cibilScore",
+      "motherCibilScore",
+      "studentCibilScore",
+      "cibilProof",
+      "bankLogins",
+    ];
+    const isAdminAdjudicationUpdate =
+      (user.role === "ADMIN" || user.role === "SUPERADMIN") &&
+      adminAdjudicationKeys.some((k) => k in body);
+
+    if (isAdminAdjudicationUpdate) {
+      loan.adminReviewed = true;
+      loan.set("adminReviewed", true);
+      loan.markModified("adminReviewed");
+    }
+
     loan.updatedBy = user.id as unknown as typeof loan.updatedBy;
     await loan.save();
 
     // Direct MongoDB persistence safety net to guarantee parentName and CIBIL scores are saved in MongoDB
     if (user.role === "ADMIN" || user.role === "SUPERADMIN") {
       const directAdminUpdates: Record<string, unknown> = {};
+      if (isAdminAdjudicationUpdate) {
+        directAdminUpdates.adminReviewed = true;
+      }
       for (const nameField of ADMIN_NAME_FIELDS) {
         if (nameField in body) {
           directAdminUpdates[nameField] =

@@ -76,7 +76,7 @@ function normalizeLoanRow(raw: Record<string, unknown>): DashboardLoanRow {
     country: String(raw.country || ""),
     loanAmount: Number(raw.loanAmount) || 0,
     currentStage: String(raw.currentStage || "Inquiry"),
-    status: (raw.status || "Logged in") as WorkflowStatus,
+    status: (raw.status || "In Process") as WorkflowStatus,
     createdAt: raw.createdAt
       ? new Date(raw.createdAt as string | Date).toISOString()
       : new Date().toISOString(),

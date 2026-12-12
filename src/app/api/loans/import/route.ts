@@ -392,11 +392,13 @@ export async function POST(request: NextRequest) {
         intakeYear: r.intakeYear,
         parentGuardianIncomeSource: r.parentGuardianIncomeSource,
         currentStage: r.currentStage,
-        status: "Logged in",
+        status: "In Process",
+        isHistorical: true,
+        adminReviewed: false,
         statusHistory: [
           {
             fromStatus: "Draft",
-            toStatus: "Logged in",
+            toStatus: "In Process",
             changedBy: user.id,
             changedByName: user.name,
             remarks: "Application imported via safe CSV batch",

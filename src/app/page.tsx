@@ -12,6 +12,10 @@ import {
 import { Button } from "@/components/ui/button";
 import type { WorkflowStatus } from "@/types";
 import {
+  buildNewApplicationsFilter,
+  buildOlderApplicationsFilter,
+} from "@/lib/loan-buckets";
+import {
   FileText,
   Clock,
   Layers,
@@ -26,8 +30,6 @@ import {
   BarChart3,
 } from "lucide-react";
 import { StaggerContainer, StaggerItem } from "@/components/motion/motion-components";
-
-const NEW_APPLICATION_STATUSES: WorkflowStatus[] = ["Logged in", "Pending"];
 
 function serializeDashboardLoans(rows: Array<Record<string, unknown>>): DashboardLoanRow[] {
   return rows.map((loan) => {
@@ -48,7 +50,7 @@ function serializeDashboardLoans(rows: Array<Record<string, unknown>>): Dashboar
       country: String(loan.country || ""),
       loanAmount: Number(loan.loanAmount) || 0,
       currentStage: String(loan.currentStage || "Inquiry"),
-      status: (loan.status || "Logged in") as WorkflowStatus,
+      status: (loan.status || "In Process") as WorkflowStatus,
       createdAt: loan.createdAt
         ? new Date(loan.createdAt as string | Date).toISOString()
         : new Date().toISOString(),
@@ -91,8 +93,8 @@ export default async function HomePage() {
         }
       }
 
-      const newFilter = { ...branchFilter, status: { $in: NEW_APPLICATION_STATUSES } };
-      const olderFilter = { ...branchFilter, status: { $nin: NEW_APPLICATION_STATUSES } };
+      const newFilter = { ...branchFilter, ...buildNewApplicationsFilter() };
+      const olderFilter = { ...branchFilter, ...buildOlderApplicationsFilter() };
 
       const [statusStats, rawNewLoans, newCount, rawOlderLoans, olderCount] = await Promise.all([
         LoanApplication.aggregate([
@@ -171,7 +173,7 @@ export default async function HomePage() {
     {
       title: "Logged in",
       count: metrics.loggedIn,
-      subtitle: "Newly registered",
+      subtitle: "Logged in at bank",
       icon: Clock,
       href: "/loans?status=Logged%20in",
       featured: false,
@@ -360,21 +362,21 @@ export default async function HomePage() {
           title="New Applications"
           subtitle={
             sessionUser?.role === "BRANCH_USER"
-              ? `Newly registered applications from ${sessionUser.branchName || "your workstation"}`
-              : "All newly logged-in applications awaiting processing across branches"
+              ? `Newly submitted applications from ${sessionUser.branchName || "your workstation"}`
+              : "All newly submitted applications awaiting initial processing across branches"
           }
           bucket="new"
           iconType="new"
           initialLoans={newLoans}
           totalCount={newLoansTotal}
-          viewAllHref="/loans?status=Logged%20in"
+          viewAllHref="/loans?status=In%20Process"
           showBranchColumn={sessionUser?.role !== "BRANCH_USER"}
           actionLabel={isAdminOrSuper ? "Review" : "View"}
           emptyTitle="No new applications"
           emptyDescription={
             sessionUser?.role === "BRANCH_USER"
-              ? "No newly logged-in loan requests for this branch right now."
-              : "No newly registered applications waiting right now."
+              ? "No new loan applications awaiting initial review for this branch right now."
+              : "No newly submitted applications waiting right now."
           }
         />
 

@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
                 },
                 pendingCount: {
                   $sum: {
-                    $cond: [{ $in: ["$status", ["Logged in", "Pending"]] }, 1, 0],
+                    $cond: [{ $in: ["$status", ["In Process", "Logged in", "Pending"]] }, 1, 0],
                   },
                 },
                 approvedCount: {
