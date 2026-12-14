@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
   Filter,
@@ -93,8 +93,9 @@ const DATE_PRESETS = [
   { id: "custom", label: "Custom Window" },
 ];
 
-export default function LoansListPage() {
+function LoansListPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
   const { financialYear } = useFinancialYear();
   const [branches, setBranches] = React.useState<BranchItem[]>([]);
@@ -106,41 +107,20 @@ export default function LoansListPage() {
   const [fetchError, setFetchError] = React.useState<string | null>(null);
 
   // Global search & targeted search
-  const [searchTerm, setSearchTerm] = React.useState(() => {
-    if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("search") || "";
-    }
-    return "";
-  });
+  const [searchTerm, setSearchTerm] = React.useState(() => searchParams.get("search") || "");
   const [sdmIdFilter, setSdmIdFilter] = React.useState("");
   const [studentNameFilter, setStudentNameFilter] = React.useState("");
   const [contactNumberFilter, setContactNumberFilter] = React.useState("");
 
   // Filters state
-  const [statusFilter, setStatusFilter] = React.useState(() => {
-    if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("status") || "";
-    }
-    return "";
-  });
-  const [branchFilter, setBranchFilter] = React.useState(() => {
-    if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("branchId") || "";
-    }
-    return "";
-  });
-  const [intakeMonthFilter, setIntakeMonthFilter] = React.useState(() => {
-    if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("intakeMonth") || "";
-    }
-    return "";
-  });
-  const [intakeYearFilter, setIntakeYearFilter] = React.useState(() => {
-    if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("intakeYear") || "";
-    }
-    return "";
-  });
+  const [statusFilter, setStatusFilter] = React.useState(() => searchParams.get("status") || "");
+  const [branchFilter, setBranchFilter] = React.useState(() => searchParams.get("branchId") || "");
+  const [intakeMonthFilter, setIntakeMonthFilter] = React.useState(
+    () => searchParams.get("intakeMonth") || ""
+  );
+  const [intakeYearFilter, setIntakeYearFilter] = React.useState(
+    () => searchParams.get("intakeYear") || ""
+  );
 
   // Date filters
   const [dateRangeFilter, setDateRangeFilter] = React.useState("all");
@@ -298,6 +278,9 @@ export default function LoansListPage() {
     setSortBy("createdAt");
     setSortOrder("desc");
     setPage(1);
+    if (searchParams.toString()) {
+      router.replace("/loans");
+    }
     toast.success("Filters reset to default view");
   };
 
@@ -976,5 +959,24 @@ export default function LoansListPage() {
         />
       )}
     </DashboardShell>
+  );
+}
+
+function LoansListWithParams() {
+  const searchParams = useSearchParams();
+  return <LoansListPageContent key={searchParams.toString()} />;
+}
+
+export default function LoansListPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <DashboardShell>
+          <TableSkeleton rows={8} columns={7} />
+        </DashboardShell>
+      }
+    >
+      <LoansListWithParams />
+    </React.Suspense>
   );
 }
