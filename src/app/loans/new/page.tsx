@@ -317,7 +317,7 @@ export default function NewLoanApplicationPage() {
         coApplicantRelation: data.coApplicantRelation.trim(),
         coApplicantDetails: data.coApplicantDetails.trim(),
         branchRemarks: data.branchRemarks?.trim() || "",
-        currentStage: "Initial Inquiry",
+        currentStage: "New Lead",
         financialYear,
       };
 

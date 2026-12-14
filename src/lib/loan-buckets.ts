@@ -1,8 +1,8 @@
 import type { WorkflowStatus } from "@/types";
 
-export const INITIAL_WORKFLOW_STATUS: WorkflowStatus = "In Process";
+export const INITIAL_WORKFLOW_STATUS: WorkflowStatus = "New Lead";
 
-export const NEW_APPLICATION_STATUSES: WorkflowStatus[] = ["In Process", "Pending"];
+export const NEW_APPLICATION_STATUSES: WorkflowStatus[] = ["New Lead", "In Process", "Pending"];
 
 export function buildNewApplicationsFilter(): Record<string, unknown> {
   return {

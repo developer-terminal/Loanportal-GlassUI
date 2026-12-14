@@ -10,6 +10,7 @@ import { logAuditEvent } from "@/lib/audit";
 import { INDIAN_PHONE_REGEX, INDIAN_PINCODE_REGEX } from "@/lib/validations/loan";
 
 const WORKFLOW_STATUS_VALUES = [
+  "New Lead",
   "In Process",
   "Logged in",
   "Sanctioned",
@@ -204,7 +205,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         : [
             {
               fromStatus: "None",
-              toStatus: loan.status || "In Process",
+              toStatus: loan.status || "New Lead",
               changedByName: (loan.createdBy as { name?: string })?.name || "Branch Officer",
               remarks: "Application registered at branch",
               timestamp: loan.createdAt,

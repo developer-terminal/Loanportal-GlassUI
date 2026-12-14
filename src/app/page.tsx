@@ -54,8 +54,8 @@ function serializeDashboardLoans(rows: Array<Record<string, unknown>>): Dashboar
       course: String(loan.course || ""),
       country: String(loan.country || ""),
       loanAmount: Number(loan.loanAmount) || 0,
-      currentStage: String(loan.currentStage || "Inquiry"),
-      status: (loan.status || "In Process") as WorkflowStatus,
+      currentStage: String(loan.currentStage || "New Lead"),
+      status: (loan.status || "New Lead") as WorkflowStatus,
       createdAt: loan.createdAt
         ? new Date(loan.createdAt as string | Date).toISOString()
         : new Date().toISOString(),
@@ -373,21 +373,21 @@ export default async function HomePage() {
           title="New Applications"
           subtitle={
             sessionUser?.role === "BRANCH_USER"
-              ? `Newly submitted applications from ${sessionUser.branchName || "your workstation"}`
-              : "All newly submitted applications awaiting initial processing across branches"
+              ? `Newly submitted leads from ${sessionUser.branchName || "your workstation"}`
+              : "All new leads awaiting initial admin review across branches"
           }
           bucket="new"
           iconType="new"
           initialLoans={newLoans}
           totalCount={newLoansTotal}
-          viewAllHref="/loans?status=In%20Process"
+          viewAllHref="/loans?status=New%20Lead"
           showBranchColumn={sessionUser?.role !== "BRANCH_USER"}
           actionLabel={isAdminOrSuper ? "Review" : "View"}
           emptyTitle="No new applications"
           emptyDescription={
             sessionUser?.role === "BRANCH_USER"
-              ? "No new loan applications awaiting initial review for this branch right now."
-              : "No newly submitted applications waiting right now."
+              ? "No new leads awaiting admin review for this branch right now."
+              : "No newly submitted leads waiting right now."
           }
         />
 

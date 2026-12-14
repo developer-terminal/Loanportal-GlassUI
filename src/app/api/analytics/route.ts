@@ -21,6 +21,7 @@ const MONTH_NAMES = [
 ];
 
 const STATUS_COLORS: Record<string, string> = {
+  "New Lead": "#6366f1",
   "Logged in": "#f59e0b",
   "In Process": "#0ea5e9",
   Sanctioned: "#10b981",
@@ -119,7 +120,7 @@ export async function GET(request: NextRequest) {
                 },
                 pendingCount: {
                   $sum: {
-                    $cond: [{ $in: ["$status", ["In Process", "Logged in", "Pending"]] }, 1, 0],
+                    $cond: [{ $in: ["$status", ["New Lead", "In Process", "Logged in", "Pending"]] }, 1, 0],
                   },
                 },
                 approvedCount: {

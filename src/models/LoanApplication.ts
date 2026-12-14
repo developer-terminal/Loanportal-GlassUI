@@ -252,6 +252,7 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
       type: String,
       enum: {
         values: [
+          "New Lead",
           "In Process",
           "Logged in",
           "Sanctioned",
@@ -268,7 +269,7 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
         ],
         message: "Invalid workflow status",
       },
-      default: "In Process",
+      default: "New Lead",
       index: true,
     },
     statusHistory: [

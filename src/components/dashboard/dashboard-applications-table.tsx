@@ -42,6 +42,8 @@ const PAGE_SIZE = 5;
 
 function getStatusBadgeVariant(st: WorkflowStatus) {
   switch (st) {
+    case "New Lead":
+      return "default" as const;
     case "Sanctioned":
     case "Approved":
       return "success" as const;
@@ -76,8 +78,8 @@ function normalizeLoanRow(raw: Record<string, unknown>): DashboardLoanRow {
     course: String(raw.course || ""),
     country: String(raw.country || ""),
     loanAmount: Number(raw.loanAmount) || 0,
-    currentStage: String(raw.currentStage || "Inquiry"),
-    status: (raw.status || "In Process") as WorkflowStatus,
+    currentStage: String(raw.currentStage || "New Lead"),
+    status: (raw.status || "New Lead") as WorkflowStatus,
     createdAt: raw.createdAt
       ? new Date(raw.createdAt as string | Date).toISOString()
       : new Date().toISOString(),

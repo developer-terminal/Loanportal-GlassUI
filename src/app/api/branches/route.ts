@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
             pendingCount: {
               $sum: {
                 $cond: [
-                  { $in: ["$status", ["Logged in", "In Process", "Pending", "Under Review", "In Progress"]] },
+                  { $in: ["$status", ["New Lead", "Logged in", "In Process", "Pending", "Under Review", "In Progress"]] },
                   1,
                   0,
                 ],

@@ -129,6 +129,7 @@ interface LoanDetail {
 }
 
 const WORKFLOW_STATUSES: WorkflowStatus[] = [
+  "New Lead",
   "Closed",
   "Deffered",
   "In Process",
@@ -209,7 +210,7 @@ export default function LoanDetailPage() {
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
   // Admin managed state
-  const [adminStatus, setAdminStatus] = React.useState<WorkflowStatus>("In Process");
+  const [adminStatus, setAdminStatus] = React.useState<WorkflowStatus>("New Lead");
   const router = useRouter();
   const [adminRemarks, setAdminRemarks] = React.useState<string>("");
   const [adminParentName, setAdminParentName] = React.useState<string>("");
@@ -585,6 +586,8 @@ export default function LoanDetailPage() {
 
   const getStatusBadgeVariant = (st: WorkflowStatus | string) => {
     switch (st) {
+      case "New Lead":
+        return "default" as const;
       case "Sanctioned":
       case "Approved":
         return "success" as const;

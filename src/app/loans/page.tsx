@@ -377,6 +377,8 @@ export default function LoansListPage() {
 
   const getStatusBadgeVariant = (st: WorkflowStatus) => {
     switch (st) {
+      case "New Lead":
+        return "default" as const;
       case "Sanctioned":
       case "Approved":
         return "success" as const;
@@ -640,6 +642,7 @@ export default function LoansListPage() {
                   className="h-8 text-xs"
                 >
                   <option value="">All Statuses</option>
+                  <option value="New Lead">New Lead</option>
                   <option value="Closed">Closed</option>
                   <option value="Deffered">Deffered</option>
                   <option value="In Process">In Process</option>

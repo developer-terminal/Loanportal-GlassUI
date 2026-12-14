@@ -359,8 +359,8 @@ export async function POST(request: NextRequest) {
       parentGuardianIncomeSource:
         data.parentGuardianIncomeSource ||
         (data.coApplicantDetails ? `Co-Applicant (${data.coApplicantRelation || "Parent"})` : "Family Income"),
-      currentStage: data.currentStage || "Initial Inquiry",
-      status: INITIAL_WORKFLOW_STATUS, // Always begins in In Process
+      currentStage: data.currentStage || "New Lead",
+      status: INITIAL_WORKFLOW_STATUS, // Always begins in New Lead until Admin updates it
       isHistorical: false,
       adminReviewed: false,
       statusHistory: [
@@ -369,7 +369,7 @@ export async function POST(request: NextRequest) {
           toStatus: INITIAL_WORKFLOW_STATUS,
           changedBy: user.id,
           changedByName: user.name,
-          remarks: "Application submitted by branch",
+          remarks: "New lead submitted by branch",
           timestamp: new Date(),
         },
       ],

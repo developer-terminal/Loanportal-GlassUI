@@ -1,6 +1,7 @@
 export type UserRole = "BRANCH_USER" | "ADMIN" | "VIEWER" | "SUPERADMIN";
 
 export type WorkflowStatus =
+  | "New Lead"
   | "In Process"
   | "Logged in"
   | "Sanctioned"
