@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/db";
 import { LoanApplication } from "@/models/LoanApplication";
 import "@/models/Branch";
 import { requireRole } from "@/lib/auth";
+import { getFinancialYearFromRequest } from "@/lib/financial-year";
 
 const MONTH_NAMES = [
   "Jan",
@@ -89,7 +90,9 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const matchQuery: Record<string, unknown> = {};
+    const matchQuery: Record<string, unknown> = {
+      financialYear: getFinancialYearFromRequest(request),
+    };
     if (startDate || endDate) {
       matchQuery.createdAt = {};
       if (startDate) (matchQuery.createdAt as Record<string, unknown>).$gte = startDate;

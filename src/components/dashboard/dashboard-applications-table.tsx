@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { toast } from "@/components/ui/toaster";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { useFinancialYear } from "@/context/financial-year-context";
 import type { WorkflowStatus } from "@/types";
 
 export interface DashboardLoanRow {
@@ -100,6 +101,7 @@ export function DashboardApplicationsTable({
   emptyTitle,
   emptyDescription,
 }: DashboardApplicationsTableProps) {
+  const { financialYear } = useFinancialYear();
   const [extraLoans, setExtraLoans] = React.useState<DashboardLoanRow[]>([]);
   const [totalOverride, setTotalOverride] = React.useState<number | null>(null);
   const [page, setPage] = React.useState<number>(1);
@@ -120,7 +122,7 @@ export function DashboardApplicationsTable({
     const nextPage = page + 1;
     try {
       const res = await fetch(
-        `/api/loans?bucket=${bucket}&page=${nextPage}&limit=${PAGE_SIZE}&sortBy=createdAt&sortOrder=desc`,
+        `/api/loans?bucket=${bucket}&financialYear=${financialYear}&page=${nextPage}&limit=${PAGE_SIZE}&sortBy=createdAt&sortOrder=desc`,
         { cache: "no-store" }
       );
       const json = await res.json();

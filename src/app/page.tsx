@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { Types } from "mongoose";
 import "@/models";
 import { connectToDatabase, getDatabaseStatus } from "@/lib/db";
@@ -15,6 +16,10 @@ import {
   buildNewApplicationsFilter,
   buildOlderApplicationsFilter,
 } from "@/lib/loan-buckets";
+import {
+  FINANCIAL_YEAR_COOKIE,
+  parseFinancialYear,
+} from "@/lib/financial-year";
 import {
   FileText,
   Clock,
@@ -62,6 +67,10 @@ function serializeDashboardLoans(rows: Array<Record<string, unknown>>): Dashboar
 export default async function HomePage() {
   const dbStatus = await getDatabaseStatus();
   const sessionUser = await getSessionUser();
+  const cookieStore = await cookies();
+  const selectedFinancialYear = parseFinancialYear(
+    cookieStore.get(FINANCIAL_YEAR_COOKIE)?.value
+  );
 
   const metrics = {
     total: 0,
@@ -93,12 +102,13 @@ export default async function HomePage() {
         }
       }
 
-      const newFilter = { ...branchFilter, ...buildNewApplicationsFilter() };
-      const olderFilter = { ...branchFilter, ...buildOlderApplicationsFilter() };
+      const scopedFilter = { ...branchFilter, financialYear: selectedFinancialYear };
+      const newFilter = { ...scopedFilter, ...buildNewApplicationsFilter() };
+      const olderFilter = { ...scopedFilter, ...buildOlderApplicationsFilter() };
 
       const [statusStats, rawNewLoans, newCount, rawOlderLoans, olderCount] = await Promise.all([
         LoanApplication.aggregate([
-          { $match: branchFilter },
+          { $match: scopedFilter },
           {
             $group: {
               _id: "$status",
@@ -359,6 +369,7 @@ export default async function HomePage() {
 
         {/* New Applications Table */}
         <DashboardApplicationsTable
+          key={`new-${selectedFinancialYear}`}
           title="New Applications"
           subtitle={
             sessionUser?.role === "BRANCH_USER"
@@ -382,6 +393,7 @@ export default async function HomePage() {
 
         {/* Older / Recent Applications Table */}
         <DashboardApplicationsTable
+          key={`older-${selectedFinancialYear}`}
           title="Older Applications"
           subtitle={
             sessionUser?.role === "BRANCH_USER"

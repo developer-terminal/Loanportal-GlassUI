@@ -30,6 +30,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { BranchCounselorsManager } from "@/components/branches/branch-counselors-manager";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useAuth } from "@/context/auth-context";
+import { useFinancialYear } from "@/context/financial-year-context";
 import { useDebounce } from "@/hooks/use-debounce";
 import { apiFetch } from "@/lib/api-client";
 import type { UserSession } from "@/types";
@@ -60,6 +61,7 @@ interface AssignedUser {
 
 export default function BranchesPage() {
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
+  const { financialYear } = useFinancialYear();
   const [branches, setBranches] = React.useState<BranchData[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [searchTerm, setSearchTerm] = React.useState("");
@@ -107,6 +109,7 @@ export default function BranchesPage() {
       try {
         const params = new URLSearchParams();
         params.set("includeStats", "true");
+        params.set("financialYear", String(financialYear));
         if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
         if (statusFilter !== "all") params.set("status", statusFilter);
 
@@ -131,7 +134,7 @@ export default function BranchesPage() {
     return () => {
       ignore = true;
     };
-  }, [isAuthLoading, currentUser, debouncedSearch, statusFilter, reloadTrigger]);
+  }, [isAuthLoading, currentUser, financialYear, debouncedSearch, statusFilter, reloadTrigger]);
 
   // Load assigned users for selected branch
   React.useEffect(() => {

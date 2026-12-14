@@ -33,6 +33,7 @@ import { toast } from "@/components/ui/toaster";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { ImportCsvDialog } from "@/components/loans/import-csv-dialog";
 import { useAuth } from "@/context/auth-context";
+import { useFinancialYear } from "@/context/financial-year-context";
 import { useDebounce } from "@/hooks/use-debounce";
 import { apiFetch } from "@/lib/api-client";
 import type { UserSession, WorkflowStatus } from "@/types";
@@ -95,6 +96,7 @@ const DATE_PRESETS = [
 export default function LoansListPage() {
   const router = useRouter();
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
+  const { financialYear } = useFinancialYear();
   const [branches, setBranches] = React.useState<BranchItem[]>([]);
   const [loans, setLoans] = React.useState<LoanListItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -190,6 +192,7 @@ export default function LoansListPage() {
       setFetchError(null);
       try {
         const params = new URLSearchParams();
+        params.set("financialYear", String(financialYear));
         params.set("page", String(page));
         params.set("limit", String(limit));
         if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
@@ -216,9 +219,13 @@ export default function LoansListPage() {
         const res = await apiFetch(`/api/loans?${params.toString()}`);
         const data = await res.json();
         if (!ignore && data?.success) {
+          const nextTotalPages = data.pagination?.totalPages || 1;
           setLoans(data.data || []);
-          setTotalPages(data.pagination?.totalPages || 1);
+          setTotalPages(nextTotalPages);
           setTotalCount(data.pagination?.total || 0);
+          if (page > nextTotalPages) {
+            setPage(1);
+          }
         } else if (!ignore && !res.ok) {
           setFetchError(data?.error || "Failed to load loan applications.");
         }
@@ -241,6 +248,7 @@ export default function LoansListPage() {
   }, [
     isAuthLoading,
     currentUser,
+    financialYear,
     page,
     limit,
     debouncedSearch,
@@ -312,6 +320,7 @@ export default function LoansListPage() {
     setIsExporting(true);
     try {
       const params = new URLSearchParams();
+      params.set("financialYear", String(financialYear));
       if (searchTerm.trim()) params.set("search", searchTerm.trim());
       if (sdmIdFilter.trim()) params.set("sdmId", sdmIdFilter.trim());
       if (studentNameFilter.trim()) params.set("studentName", studentNameFilter.trim());

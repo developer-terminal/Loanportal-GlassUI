@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider } from "@/context/auth-context";
+import { FinancialYearProvider } from "@/context/financial-year-context";
 import "./globals.css";
 
 const fontSans = Plus_Jakarta_Sans({
@@ -49,8 +50,10 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <AuthProvider>
-            {children}
-            <Toaster />
+            <FinancialYearProvider>
+              {children}
+              <Toaster />
+            </FinancialYearProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

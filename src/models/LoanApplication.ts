@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document, Model, Types } from "mongoose";
 import type { WorkflowStatus } from "@/types";
+import { DEFAULT_FINANCIAL_YEAR } from "@/lib/financial-year";
 
 export interface IStatusHistoryItem {
   fromStatus: string;
@@ -53,6 +54,7 @@ export interface ILoanApplication extends Document {
   counselorName?: string;
   intakeMonth?: string;
   intakeYear?: number;
+  financialYear: number;
   parentGuardianIncomeSource?: string;
   currentStage: string;
   status: WorkflowStatus;
@@ -227,6 +229,13 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
       min: [2000, "Invalid intake year"],
       max: [2100, "Invalid intake year"],
     },
+    financialYear: {
+      type: Number,
+      default: DEFAULT_FINANCIAL_YEAR,
+      min: [2026, "Financial year cannot be earlier than 2026"],
+      max: [2100, "Invalid financial year"],
+      index: true,
+    },
     parentGuardianIncomeSource: {
       type: String,
       trim: true,
@@ -311,6 +320,8 @@ const LoanApplicationSchema = new Schema<ILoanApplication>(
 
 // Indexes for high-frequency search, filtering, and server-side pagination at 50,000+ scale
 LoanApplicationSchema.index({ createdAt: -1, _id: -1 });
+LoanApplicationSchema.index({ financialYear: 1, createdAt: -1, _id: -1 });
+LoanApplicationSchema.index({ financialYear: 1, status: 1, createdAt: -1, _id: -1 });
 LoanApplicationSchema.index({ branchId: 1, createdAt: -1, _id: -1 });
 LoanApplicationSchema.index({ branchId: 1, status: 1, createdAt: -1, _id: -1 });
 LoanApplicationSchema.index({ status: 1, createdAt: -1, _id: -1 });

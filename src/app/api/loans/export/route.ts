@@ -4,6 +4,7 @@ import { LoanApplication } from "@/models/LoanApplication";
 import "@/models/Branch";
 import { requireAuth } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { getFinancialYearFromRequest } from "@/lib/financial-year";
 
 function escapeCsvCell(val: unknown): string {
   if (val === null || val === undefined) return "";
@@ -42,7 +43,9 @@ export async function GET(request: NextRequest) {
     const endDate = searchParams.get("endDate");
     const dateRange = searchParams.get("dateRange");
 
-    const filter: Record<string, unknown> = {};
+    const filter: Record<string, unknown> = {
+      financialYear: getFinancialYearFromRequest(request),
+    };
 
     // 1. Strict Server-Side Branch Isolation for BRANCH_USER
     if (user.role === "BRANCH_USER") {

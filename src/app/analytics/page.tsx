@@ -44,6 +44,7 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { AnalyticsCustomTooltip } from "@/components/analytics/custom-tooltip";
 import { formatCurrency, formatCompactINR } from "@/lib/utils";
 import { useAuth } from "@/context/auth-context";
+import { useFinancialYear } from "@/context/financial-year-context";
 import { apiFetch } from "@/lib/api-client";
 
 interface StatisticsData {
@@ -122,6 +123,7 @@ const PRESET_RANGES = [
 
 export default function AnalyticsPage() {
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
+  const { financialYear } = useFinancialYear();
   const isMounted = React.useSyncExternalStore(
     () => () => {},
     () => true,
@@ -153,6 +155,7 @@ export default function AnalyticsPage() {
       setError(null);
       try {
         const params = new URLSearchParams();
+        params.set("financialYear", String(financialYear));
         params.set("range", selectedRange);
 
         if (selectedRange === "custom") {
@@ -186,7 +189,7 @@ export default function AnalyticsPage() {
     return () => {
       ignore = true;
     };
-  }, [currentUser, isAuthLoading, selectedRange, customStartDate, customEndDate, reloadTrigger]);
+  }, [currentUser, isAuthLoading, financialYear, selectedRange, customStartDate, customEndDate, reloadTrigger]);
 
   const handleApplyCustomFilter = (e: React.FormEvent) => {
     e.preventDefault();

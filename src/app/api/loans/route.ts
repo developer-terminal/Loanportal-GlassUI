@@ -12,6 +12,10 @@ import {
   buildNewApplicationsFilter,
   buildOlderApplicationsFilter,
 } from "@/lib/loan-buckets";
+import {
+  getFinancialYearFromRequest,
+  parseFinancialYear,
+} from "@/lib/financial-year";
 
 const createLoanSchema = z.object({
   counselorName: z.string().trim().min(2, "Counselor name is required").max(100),
@@ -26,13 +30,14 @@ const createLoanSchema = z.object({
   course: z.string().min(1, "Course is required").trim(),
   courseDuration: z.string().min(1, "Course duration is required").trim(),
   loanAmount: z.number({ message: "Loan requirement must be at least ₹10,000" }).min(10000, "Loan requirement must be at least ₹10,000"),
-  neetScore: z.number({ message: "NEET score is required (0-720)" }).min(0).max(720),
+  neetScore: z.number().int().min(0).max(720).nullable().optional(),
   coApplicantRelation: z.string().min(1, "Co-Applicant relation is required").trim(),
   coApplicantDetails: z.string().min(1, "Co-Applicant details are required").trim(),
-  sdmId: z.string().trim().optional(),
+  sdmId: z.string().trim().max(50, "SDM ID cannot exceed 50 characters").optional(),
   branchId: z.string().optional(),
   intakeMonth: z.string().trim().optional().default("September"),
   intakeYear: z.number().int().optional().default(() => new Date().getFullYear()),
+  financialYear: z.coerce.number().int().min(2026).max(2100).optional(),
   parentGuardianIncomeSource: z.string().trim().optional().default("Family / Co-Applicant"),
   currentStage: z.string().trim().default("Initial Inquiry"),
   branchRemarks: z.string().trim().default(""),
@@ -55,8 +60,11 @@ export async function GET(request: NextRequest) {
     const limit = [5, 10, 15, 25, 50, 100].includes(limitParam) ? limitParam : 25;
     const skip = (page - 1) * limit;
     const bucket = searchParams.get("bucket");
+    const activeFinancialYear = getFinancialYearFromRequest(request);
 
-    const filter: Record<string, unknown> = {};
+    const filter: Record<string, unknown> = {
+      financialYear: activeFinancialYear,
+    };
 
     // 1. Strict Server-Side Branch Isolation for BRANCH_USER
     if (user.role === "BRANCH_USER") {
@@ -301,9 +309,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const finalSdmId =
-      data.sdmId?.trim() ||
-      `SDM-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
+    let finalSdmId = data.sdmId?.trim() || "";
+    if (finalSdmId) {
+      const duplicate = await LoanApplication.exists({ sdmId: finalSdmId });
+      if (duplicate) {
+        return NextResponse.json(
+          { success: false, error: `SDM ID '${finalSdmId}' already exists in the system` },
+          { status: 409 }
+        );
+      }
+    } else {
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const candidate = `SDM-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
+        const exists = await LoanApplication.exists({ sdmId: candidate });
+        if (!exists) {
+          finalSdmId = candidate;
+          break;
+        }
+      }
+      if (!finalSdmId) {
+        finalSdmId = `SDM-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
+      }
+    }
 
     // Create loan application with workflow status initialized strictly to 'Pending'
     const newLoan = await LoanApplication.create({
@@ -326,6 +353,9 @@ export async function POST(request: NextRequest) {
       coApplicantDetails: data.coApplicantDetails || "",
       intakeMonth: data.intakeMonth || "September",
       intakeYear: data.intakeYear || new Date().getFullYear(),
+      financialYear: data.financialYear
+        ? parseFinancialYear(data.financialYear)
+        : getFinancialYearFromRequest(request),
       parentGuardianIncomeSource:
         data.parentGuardianIncomeSource ||
         (data.coApplicantDetails ? `Co-Applicant (${data.coApplicantRelation || "Parent"})` : "Family Income"),

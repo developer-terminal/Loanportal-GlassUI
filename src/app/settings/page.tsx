@@ -12,6 +12,8 @@ import {
   Server,
   Lock,
   ShieldAlert,
+  Calendar,
+  Plus,
 } from "lucide-react";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -19,7 +21,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CardSkeletonGrid } from "@/components/feedback/table-skeleton";
 import { toast } from "@/components/ui/toaster";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/auth-context";
+import { useFinancialYear } from "@/context/financial-year-context";
 import { apiFetch } from "@/lib/api-client";
 
 interface SystemSettingsData {
@@ -49,9 +53,31 @@ interface SystemSettingsData {
 
 export default function SystemSettingsPage() {
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
+  const { financialYear, availableYears, addFinancialYear } = useFinancialYear();
   const [settings, setSettings] = React.useState<SystemSettingsData | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [reloadTrigger, setReloadTrigger] = React.useState(0);
+  const [newYearInput, setNewYearInput] = React.useState("");
+  const [isAddingYear, setIsAddingYear] = React.useState(false);
+
+  const handleAddYear = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(newYearInput.trim());
+    if (!Number.isInteger(parsed) || parsed < 2026 || parsed > 2100) {
+      toast.error("Please enter a valid 4-digit year (2026 - 2100)");
+      return;
+    }
+    setIsAddingYear(true);
+    const result = await addFinancialYear(parsed);
+    setIsAddingYear(false);
+    if (!result.ok) {
+      toast.error(result.error || "Failed to add financial year");
+      return;
+    }
+    toast.success(`Financial Year ${parsed} added`);
+    setNewYearInput("");
+    setReloadTrigger((r) => r + 1);
+  };
 
   // Fetch system settings
   React.useEffect(() => {
@@ -64,7 +90,7 @@ export default function SystemSettingsPage() {
     let ignore = false;
     async function load() {
       try {
-        const res = await apiFetch("/api/settings");
+        const res = await apiFetch(`/api/settings?financialYear=${financialYear}`);
         if (res.ok) {
           const data = await res.json();
           if (!ignore && data.success) {
@@ -83,7 +109,7 @@ export default function SystemSettingsPage() {
     return () => {
       ignore = true;
     };
-  }, [currentUser, isAuthLoading, reloadTrigger]);
+  }, [currentUser, isAuthLoading, financialYear, reloadTrigger]);
 
   // Unauthorized access guard for non-SuperAdmins
   if (!isAuthLoading && currentUser && currentUser.role !== "SUPERADMIN") {
@@ -314,7 +340,7 @@ export default function SystemSettingsPage() {
                     <span className="text-foreground">2024 to 2028 (Monthly intakes)</span>
                   </div>
                   <div className="flex justify-between py-1.5">
-                    <span className="text-muted-foreground">Total Sanctioned Portfolio:</span>
+                    <span className="text-muted-foreground">Total Portfolio (FY {financialYear}):</span>
                     <span className="font-mono font-bold text-primary">
                       {settings.counts.loans} Registered Applications
                     </span>
@@ -322,6 +348,52 @@ export default function SystemSettingsPage() {
                 </CardContent>
               </Card>
             </div>
+
+            {/* Financial Year Management (SuperAdmin Only) */}
+            <Card className="glass-card">
+              <CardHeader className="pb-3 border-b border-border/50">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                  <Calendar className="h-4 w-4 text-primary" />
+                  <span>Financial Year Management</span>
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Manage active financial years available in the portal selector (starts from 2026; no prior years)
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-4 space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  {availableYears.map((yr) => (
+                    <Badge
+                      key={yr}
+                      variant={yr === financialYear ? "default" : "outline"}
+                      className="text-xs font-mono px-3 py-1"
+                    >
+                      FY {yr}
+                    </Badge>
+                  ))}
+                </div>
+
+                <form onSubmit={handleAddYear} className="flex flex-wrap items-center gap-2 max-w-sm">
+                  <Input
+                    type="number"
+                    min={2026}
+                    max={2100}
+                    step={1}
+                    value={newYearInput}
+                    onChange={(e) => setNewYearInput(e.target.value)}
+                    placeholder={`Next year (e.g. ${
+                      availableYears.length > 0 ? availableYears[availableYears.length - 1] + 1 : 2030
+                    })`}
+                    className="h-9 text-xs font-mono flex-1 min-w-[160px]"
+                    disabled={isAddingYear}
+                  />
+                  <Button type="submit" size="sm" disabled={isAddingYear} className="h-9 gap-1.5">
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{isAddingYear ? "Adding..." : "Add Financial Year"}</span>
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
           </>
         )}
       </div>

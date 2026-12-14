@@ -139,14 +139,14 @@ const WORKFLOW_STATUSES: WorkflowStatus[] = [
   "Disbursed",
 ];
 
-// Linear pipeline sequence for the visual stepper bar
-const PIPELINE_STEPS: WorkflowStatus[] = [
+// Linear pipeline sequence for the visual stepper bar (Closed removed; New Lead added first)
+const PIPELINE_STEPS = [
+  "New Lead",
   "In Process",
   "Logged in",
   "Sanctioned",
   "Disbursed",
-  "Closed",
-];
+] as const;
 
 function formatCibilRating(score: number): { label: string; colorClass: string; badgeClass: string } {
   if (score >= 750) {
@@ -253,6 +253,11 @@ export default function LoanDetailPage() {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
+  // Inline SDM ID update (available for Branch User, Admin, SuperAdmin)
+  const [isEditingSdmId, setIsEditingSdmId] = React.useState(false);
+  const [sdmIdInput, setSdmIdInput] = React.useState("");
+  const [isSavingSdmId, setIsSavingSdmId] = React.useState(false);
+
   const [reloadTrigger, setReloadTrigger] = React.useState(0);
 
   // Fetch loan detail
@@ -277,6 +282,7 @@ export default function LoanDetailPage() {
 
         const l: LoanDetail = data.data;
         setLoan(l);
+        setSdmIdInput(l.sdmId || "");
         setAdminStatus(l.status);
         setAdminRemarks(l.adminRemarks || "");
         setAdminParentName(l.parentName || "");
@@ -519,6 +525,38 @@ export default function LoanDetailPage() {
     }
   };
 
+  // Handle inline SDM ID update (Branch User, Admin, SuperAdmin)
+  const handleSaveSdmId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loan) return;
+    const trimmed = sdmIdInput.trim();
+    if (trimmed.length < 2) {
+      toast.error("Please enter a valid SDM ID (at least 2 characters)");
+      return;
+    }
+    setIsSavingSdmId(true);
+    try {
+      const res = await apiFetch(`/api/loans/${loanId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sdmId: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.error || "Failed to update SDM ID");
+        return;
+      }
+      setLoan(data.data);
+      setSdmIdInput(data.data.sdmId || trimmed);
+      setIsEditingSdmId(false);
+      toast.success("SDM ID updated successfully");
+    } catch {
+      toast.error("Network error while updating SDM ID");
+    } finally {
+      setIsSavingSdmId(false);
+    }
+  };
+
   // Handle SuperAdmin Delete Application
   const handleDeleteLoan = async () => {
     if (!loan) return;
@@ -603,8 +641,21 @@ export default function LoanDetailPage() {
     );
   }
 
-  // Calculate pipeline progression index
-  const currentPipelineIndex = PIPELINE_STEPS.indexOf(loan.status);
+  // Calculate pipeline progression index & genuinely visited steps from history
+  const currentPipelineIndex = PIPELINE_STEPS.indexOf(
+    loan.status as (typeof PIPELINE_STEPS)[number]
+  );
+  const visitedHistorySteps = new Set<string>();
+  if (Array.isArray(loan.statusHistory)) {
+    for (const h of loan.statusHistory) {
+      if (h.fromStatus && h.fromStatus !== "None" && h.fromStatus !== "Draft") {
+        visitedHistorySteps.add(h.fromStatus);
+      }
+      if (h.toStatus) {
+        visitedHistorySteps.add(h.toStatus);
+      }
+    }
+  }
 
   return (
     <DashboardShell initialUser={currentUser}>
@@ -708,13 +759,18 @@ export default function LoanDetailPage() {
             </span>
           </CardHeader>
           <CardContent className="p-4 pt-3 space-y-3">
-            {(loan.status === "Deffered" || loan.status === "No response" || loan.status === "Rejected") && (
+            {(loan.status === "Deffered" ||
+              loan.status === "No response" ||
+              loan.status === "Rejected" ||
+              loan.status === "Closed") && (
               <div
                 className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
                   loan.status === "Rejected"
                     ? "border-destructive/30 bg-destructive/10 text-destructive"
                     : loan.status === "No response"
                     ? "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400"
+                    : loan.status === "Closed"
+                    ? "border-stone-500/30 bg-stone-500/10 text-stone-700 dark:text-stone-300"
                     : "border-purple-500/30 bg-purple-500/10 text-purple-600 dark:text-purple-400"
                 }`}
               >
@@ -725,6 +781,8 @@ export default function LoanDetailPage() {
                       ? "Application Rejected — Standard pipeline halted."
                       : loan.status === "No response"
                       ? "No Response — Pipeline paused awaiting applicant follow-up."
+                      : loan.status === "Closed"
+                      ? "Application Closed — This loan record has been marked as Closed."
                       : "Application Deffered — Pipeline placed on hold."}
                   </span>
                 </div>
@@ -733,11 +791,16 @@ export default function LoanDetailPage() {
                 </Badge>
               </div>
             )}
-            <div className="grid grid-cols-5 gap-2 relative">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 relative">
               {PIPELINE_STEPS.map((step, idx) => {
-                const isPassed =
-                  currentPipelineIndex !== -1 && idx <= currentPipelineIndex;
                 const isCurrent = step === loan.status;
+                const isPassed =
+                  currentPipelineIndex !== -1
+                    ? idx <= currentPipelineIndex
+                    : step === "New Lead"
+                    ? visitedHistorySteps.size > 0 &&
+                      PIPELINE_STEPS.some((s) => s !== "New Lead" && visitedHistorySteps.has(s))
+                    : visitedHistorySteps.has(step);
 
                 return (
                   <div
@@ -789,9 +852,11 @@ export default function LoanDetailPage() {
             <CardContent className="p-4 flex items-center justify-between">
               <div>
                 <p className="text-[11px] font-semibold text-muted-foreground uppercase">
-                  Processing Milestone
+                  Current Stage
                 </p>
-                <p className="text-sm font-bold text-foreground mt-1">{loan.currentStage}</p>
+                <p className="text-sm font-bold text-foreground mt-1">
+                  {loan.status === "Closed" ? "Closed" : loan.currentStage}
+                </p>
               </div>
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <Layers className="h-5 w-5" />
@@ -928,9 +993,60 @@ export default function LoanDetailPage() {
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between py-1.5 border-b border-border/40">
+                <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-border/40">
                   <span className="text-muted-foreground">SDM Identification:</span>
-                  <span className="font-mono font-bold text-primary">{loan.sdmId}</span>
+                  {isEditingSdmId && currentUser?.role !== "VIEWER" ? (
+                    <form onSubmit={handleSaveSdmId} className="flex items-center gap-1.5">
+                      <Input
+                        value={sdmIdInput}
+                        onChange={(e) => setSdmIdInput(e.target.value)}
+                        placeholder="Enter SDM ID"
+                        className="h-7 w-40 font-mono text-xs"
+                        disabled={isSavingSdmId}
+                        autoFocus
+                      />
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={isSavingSdmId}
+                        className="h-7 px-2.5 text-[11px]"
+                      >
+                        {isSavingSdmId ? "Saving..." : "Save"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setIsEditingSdmId(false);
+                          setSdmIdInput(loan.sdmId || "");
+                        }}
+                        disabled={isSavingSdmId}
+                        className="h-7 px-2 text-[11px]"
+                      >
+                        Cancel
+                      </Button>
+                    </form>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-primary">{loan.sdmId}</span>
+                      {currentUser?.role !== "VIEWER" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setSdmIdInput(loan.sdmId || "");
+                            setIsEditingSdmId(true);
+                          }}
+                          className="h-6 px-2 text-[10px] gap-1"
+                        >
+                          <Edit2 className="h-3 w-3" />
+                          <span>Edit SDM ID</span>
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="flex justify-between items-center py-1.5 border-b border-border/40">
                   <span className="text-muted-foreground flex items-center gap-1.5">
@@ -1107,8 +1223,9 @@ export default function LoanDetailPage() {
 
         {/* ========================================================================= */}
         {/* SECTION B: CENTRAL ADMINISTRATIVE ADJUDICATION (Admin Managed Data)       */}
-        {/* Admin can change workflow status, update remarks, update processing stage */}
+        {/* Hidden for BRANCH_USER as the same details appear above & in timeline     */}
         {/* ========================================================================= */}
+        {currentUser?.role !== "BRANCH_USER" && (
         <div className="space-y-4 pt-2">
           <div className="flex items-center justify-between border-b border-border/70 pb-2">
             <div className="flex items-center gap-2">
@@ -1886,6 +2003,7 @@ export default function LoanDetailPage() {
             </Card>
           )}
         </div>
+        )}
 
         {/* ========================================================================= */}
         {/* SECTION C: STATUS HISTORY & WORKFLOW TIMELINE                             */}

@@ -7,6 +7,7 @@ import { User } from "@/models/User";
 import { LoanApplication } from "@/models/LoanApplication";
 import { requireAuth, requireRole, assertBranchAccess } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { getFinancialYearFromRequest } from "@/lib/financial-year";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -54,10 +55,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     // Fetch assigned users and application stats
+    const activeFinancialYear = getFinancialYearFromRequest(request);
     const [assignedUsers, loanStats] = await Promise.all([
       User.find({ branchId: id }).select("-passwordHash").lean(),
       LoanApplication.aggregate([
-        { $match: { branchId: branch._id } },
+        { $match: { branchId: branch._id, financialYear: activeFinancialYear } },
         {
           $group: {
             _id: "$branchId",

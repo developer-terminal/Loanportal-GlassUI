@@ -5,6 +5,7 @@ import { LoanApplication } from "@/models/LoanApplication";
 import { Branch } from "@/models/Branch";
 import { requireAuth } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { getFinancialYearFromRequest } from "@/lib/financial-year";
 
 interface ParsedRow {
   rowNumber: number;
@@ -380,6 +381,7 @@ export async function POST(request: NextRequest) {
     let importedCount = 0;
     if (validRows.length > 0) {
       const now = new Date();
+      const activeFinancialYear = getFinancialYearFromRequest(request);
       const docsToInsert = validRows.map((r) => ({
         sdmId: r.sdmId,
         studentName: r.studentName,
@@ -390,6 +392,7 @@ export async function POST(request: NextRequest) {
         loanAmount: r.loanAmount,
         intakeMonth: r.intakeMonth,
         intakeYear: r.intakeYear,
+        financialYear: activeFinancialYear,
         parentGuardianIncomeSource: r.parentGuardianIncomeSource,
         currentStage: r.currentStage,
         status: "In Process",

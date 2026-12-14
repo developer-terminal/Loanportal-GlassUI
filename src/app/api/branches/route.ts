@@ -7,6 +7,7 @@ import { User } from "@/models/User";
 import { LoanApplication } from "@/models/LoanApplication";
 import { requireAuth, requireRole } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { getFinancialYearFromRequest } from "@/lib/financial-year";
 
 const createBranchSchema = z.object({
   name: z.string().min(1, "Branch name is required").trim(),
@@ -91,6 +92,7 @@ export async function GET(request: NextRequest) {
 
     // Calculate aggregated statistics per branch
     const branchIds = branches.map((b) => b._id);
+    const activeFinancialYear = getFinancialYearFromRequest(request);
 
     const [userCounts, loanStats] = await Promise.all([
       User.aggregate([
@@ -98,7 +100,7 @@ export async function GET(request: NextRequest) {
         { $group: { _id: "$branchId", count: { $sum: 1 } } },
       ]),
       LoanApplication.aggregate([
-        { $match: { branchId: { $in: branchIds } } },
+        { $match: { branchId: { $in: branchIds }, financialYear: activeFinancialYear } },
         {
           $group: {
             _id: "$branchId",

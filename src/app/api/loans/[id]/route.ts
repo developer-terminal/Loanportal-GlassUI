@@ -298,6 +298,21 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const oldValue: Record<string, unknown> = {};
     const newValue: Record<string, unknown> = {};
 
+    // Validate SDM ID uniqueness before applying any role update
+    if ("sdmId" in body && typeof body.sdmId === "string" && body.sdmId.trim()) {
+      const nextSdm = body.sdmId.trim();
+      const duplicateSdm = await LoanApplication.exists({
+        sdmId: nextSdm,
+        _id: { $ne: loan._id },
+      });
+      if (duplicateSdm) {
+        return NextResponse.json(
+          { success: false, error: `SDM ID '${nextSdm}' already exists on another record` },
+          { status: 409 }
+        );
+      }
+    }
+
     // Apply allowed updates based on role
     if (user.role === "SUPERADMIN") {
       if ("branchId" in body && body.branchId) {
@@ -331,6 +346,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           timestamp: new Date(),
         });
         loan.markModified("statusHistory");
+        if (!("currentStage" in body && body.currentStage)) {
+          oldValue.currentStage = loan.currentStage;
+          loan.currentStage = body.status;
+          loan.set("currentStage", body.status);
+          loan.markModified("currentStage");
+          newValue.currentStage = body.status;
+        }
       } else if (
         "adminRemarks" in body &&
         typeof body.adminRemarks === "string" &&
@@ -424,7 +446,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         newValue.bankLogins = cleaned;
       }
     } else if (user.role === "ADMIN") {
-      // Admin updates workflow status, admin remarks, parent name, cibil score, and processing stage
+      // Admin updates workflow status, admin remarks, parent name, cibil score, sdmId, and processing stage
+      if ("sdmId" in body && typeof body.sdmId === "string" && body.sdmId.trim()) {
+        const nextSdm = body.sdmId.trim();
+        oldValue.sdmId = loan.sdmId;
+        loan.sdmId = nextSdm;
+        loan.set("sdmId", nextSdm);
+        loan.markModified("sdmId");
+        newValue.sdmId = nextSdm;
+      }
+
       const prevStatus = loan.status;
       const prevAdminRemarks = loan.adminRemarks || "";
       const statusChanged = Boolean("status" in body && body.status && body.status !== prevStatus);
@@ -450,6 +481,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         loan.set("status", body.status);
         loan.markModified("status");
         newValue.status = body.status;
+        if (statusChanged && !("currentStage" in body && body.currentStage)) {
+          oldValue.currentStage = loan.currentStage;
+          loan.currentStage = body.status;
+          loan.set("currentStage", body.status);
+          loan.markModified("currentStage");
+          newValue.currentStage = body.status;
+        }
       }
       if ("adminRemarks" in body && body.adminRemarks !== undefined) {
         oldValue.adminRemarks = prevAdminRemarks;
@@ -540,8 +578,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         );
       }
 
-      // Branch user updates branch remarks and application fields, but NEVER status or adminRemarks
+      // Branch user updates branch remarks and application fields (including optional SDM ID), but NEVER status or adminRemarks
       const branchEditableFields = [
+        "sdmId",
         "studentName",
         "contactNumber",
         "email",

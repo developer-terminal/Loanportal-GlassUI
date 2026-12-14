@@ -109,14 +109,20 @@ export const loanFormSchema = z.object({
     .min(10000, "Loan requirement must be at least ₹10,000")
     .max(100000000, "Loan requirement cannot exceed ₹10,00,00,000"),
 
-  // NEET Score (0 to 720) - Mandatory
+  // NEET Score (0 to 720) - Optional (for new students without score yet)
   neetScore: z
-    .number({
-      message: "NEET Score is required (0-720)",
-    })
-    .int("NEET score must be an integer")
-    .min(0, "NEET score cannot be less than 0")
-    .max(720, "NEET score cannot exceed 720 (Max NEET UG marks)"),
+    .union([
+      z
+        .number({
+          message: "NEET Score must be a number (0-720)",
+        })
+        .int("NEET score must be an integer")
+        .min(0, "NEET score cannot be less than 0")
+        .max(720, "NEET score cannot exceed 720 (Max NEET UG marks)"),
+      z.null(),
+      z.undefined(),
+    ])
+    .optional(),
 
   // Co-Applicant Relation (separate field)
   coApplicantRelation: z
@@ -132,7 +138,7 @@ export const loanFormSchema = z.object({
     .trim(),
 
   // System & routing fields (optional)
-  sdmId: z.string().trim().optional(),
+  sdmId: z.string().trim().max(50, "SDM ID cannot exceed 50 characters").optional(),
   branchId: z.string().optional(),
   branchName: z.string().optional(),
   branchRemarks: z.string().max(2000).optional(),
@@ -185,8 +191,8 @@ export const CO_APPLICANT_RELATIONS = [
   "Guardian",
   "Brother",
   "Sister",
-  "Spouse",
-  "Uncle",
+  "Marital Uncle/ Aunt",
+  "First Cousin",
   "Other",
 ] as const;
 

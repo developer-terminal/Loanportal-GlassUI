@@ -82,6 +82,7 @@ export function validateLoanUpdatePermissions(
   // 3. Admin can update workflow status, admin remarks, parent name, cibil score, and current processing stage
   if (user.role === "ADMIN") {
     const adminAllowedFields = new Set([
+      "sdmId",
       "status",
       "adminRemarks",
       "currentStage",

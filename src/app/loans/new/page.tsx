@@ -20,7 +20,7 @@ import {
   AlertCircle,
   Loader2,
   FilePlus2,
-  Sparkles,
+  Hash,
   MessageCircle,
 } from "lucide-react";
 import Link from "next/link";
@@ -49,6 +49,7 @@ import {
 } from "@/lib/validations/loan";
 import { formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/context/auth-context";
+import { useFinancialYear } from "@/context/financial-year-context";
 import { apiFetch } from "@/lib/api-client";
 
 interface BranchOption {
@@ -82,6 +83,7 @@ function formatIndianLakhsCrores(num: number | undefined): string {
 export default function NewLoanApplicationPage() {
   const router = useRouter();
   const { user: currentUser, isLoading: isLoadingUser } = useAuth();
+  const { financialYear } = useFinancialYear();
   const [branches, setBranches] = React.useState<BranchOption[]>([]);
   const [counselors, setCounselors] = React.useState<CounselorOption[]>([]);
   const [isLoadingCounselors, setIsLoadingCounselors] = React.useState(false);
@@ -92,6 +94,7 @@ export default function NewLoanApplicationPage() {
   const [isWhatsAppOpen, setIsWhatsAppOpen] = React.useState(false);
   const [createdLoanId, setCreatedLoanId] = React.useState<string | null>(null);
   const [manualUniversityMode, setManualUniversityMode] = React.useState(false);
+  const [manualCoApplicantRelationMode, setManualCoApplicantRelationMode] = React.useState(false);
 
   const {
     register,
@@ -122,6 +125,7 @@ export default function NewLoanApplicationPage() {
       neetScore: undefined as unknown as number,
       coApplicantRelation: "Father",
       coApplicantDetails: "",
+      sdmId: "",
       branchRemarks: "",
     },
   });
@@ -184,6 +188,14 @@ export default function NewLoanApplicationPage() {
   const watchedCourse = useWatch({ control, name: "course" }) || "";
   const watchedBranchId = useWatch({ control, name: "branchId" }) || "";
   const watchedCounselor = useWatch({ control, name: "counselorName" }) || "";
+  const watchedCoApplicantRelation = useWatch({ control, name: "coApplicantRelation" }) || "";
+
+  const isOtherCoApplicantRelationSelected =
+    manualCoApplicantRelationMode ||
+    (watchedCoApplicantRelation.trim() !== "" &&
+      !(CO_APPLICANT_RELATIONS as readonly string[])
+        .filter((r) => r !== "Other")
+        .includes(watchedCoApplicantRelation));
 
   const counselorNames = React.useMemo(() => counselors.map((c) => c.name), [counselors]);
   const isOtherCounselorSelected =
@@ -306,7 +318,12 @@ export default function NewLoanApplicationPage() {
         coApplicantDetails: data.coApplicantDetails.trim(),
         branchRemarks: data.branchRemarks?.trim() || "",
         currentStage: "Initial Inquiry",
+        financialYear,
       };
+
+      if (data.sdmId?.trim()) {
+        payload.sdmId = data.sdmId.trim();
+      }
 
       if (currentUser?.role === "SUPERADMIN" && data.branchId) {
         payload.branchId = data.branchId;
@@ -389,6 +406,9 @@ export default function NewLoanApplicationPage() {
                 </h1>
                 <Badge variant="outline" className="text-xs">
                   {isBranchUser ? currentUser?.branchName || "Branch Workstation" : "Central Intake"}
+                </Badge>
+                <Badge variant="secondary" className="text-xs font-mono">
+                  FY {financialYear}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -532,6 +552,41 @@ export default function NewLoanApplicationPage() {
                     <p className="text-[11px] text-destructive">{errors.counselorName.message}</p>
                   )}
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Optional SDM Identification Section */}
+          <Card className="glass-card shadow-xs">
+            <CardHeader className="pb-3 border-b border-border/50">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                  <Hash className="h-4 w-4 text-primary" />
+                  <span>SDM ID</span>
+                </CardTitle>
+                <Badge variant="outline" className="text-[10px] font-normal py-0">
+                  Optional
+                </Badge>
+              </div>
+              <CardDescription className="text-xs">
+                Enter the student&apos;s SDM ID if already generated, or leave blank for new students (auto-assigned and editable later)
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-4">
+              <div className="space-y-1.5 max-w-md">
+                <Label>SDM ID (Optional)</Label>
+                <div className="relative flex items-center">
+                  <Hash className="absolute left-3.5 h-4 w-4 text-primary pointer-events-none z-10" />
+                  <Input
+                    placeholder="e.g. 22618 (leave blank for new students)"
+                    className={`pl-10 font-mono text-sm ${errors.sdmId ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                    {...register("sdmId")}
+                    disabled={isSubmitting}
+                  />
+                </div>
+                {errors.sdmId && (
+                  <p className="text-[11px] text-destructive">{errors.sdmId.message}</p>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -915,12 +970,12 @@ export default function NewLoanApplicationPage() {
                   </div>
                 </div>
 
-                {/* NEET Score (Mandatory) */}
+                {/* NEET Score (Optional) */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <Label required>NEET Score</Label>
+                    <Label>NEET Score</Label>
                     <Badge variant="outline" className="text-[10px] font-normal py-0">
-                      Max: 720 Marks
+                      Optional • Max: 720 Marks
                     </Badge>
                   </div>
                   <div className="relative flex items-center max-w-[220px]">
@@ -929,14 +984,14 @@ export default function NewLoanApplicationPage() {
                       type="text"
                       inputMode="numeric"
                       maxLength={3}
-                      placeholder="e.g. 520"
+                      placeholder="e.g. 520 (Optional)"
                       className={`pl-10 font-mono text-sm ${errors.neetScore ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
                       {...register("neetScore", {
-                        setValueAs: (v) => (v === "" || v === null || isNaN(Number(v)) ? (undefined as unknown as number) : Number(v)),
+                        setValueAs: (v) => (v === "" || v === null || v === undefined || isNaN(Number(v)) ? undefined : Number(v)),
                         onChange: (e) => {
                           const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
                           e.target.value = digits;
-                          setValue("neetScore", digits === "" ? (undefined as unknown as number) : Number(digits), { shouldValidate: true });
+                          setValue("neetScore", digits === "" ? undefined : Number(digits), { shouldValidate: true });
                         },
                       })}
                       onKeyDown={handleNumericKeyDown}
@@ -947,7 +1002,7 @@ export default function NewLoanApplicationPage() {
                     <p className="text-[11px] text-destructive">{errors.neetScore.message}</p>
                   )}
                   <p className="text-[10px] text-muted-foreground">
-                    National Eligibility cum Entrance Test qualification score (0-720) - Required
+                    National Eligibility cum Entrance Test qualification score (0-720) — Optional
                   </p>
                 </div>
               </CardContent>
@@ -1017,13 +1072,38 @@ export default function NewLoanApplicationPage() {
                   {/* Co-Applicant Relation (separate field) */}
                   <div className="space-y-2">
                     <Label required>Co-Applicant Relation (Different Field)</Label>
-                    <Select {...register("coApplicantRelation")} disabled={isSubmitting}>
+                    <Select
+                      value={isOtherCoApplicantRelationSelected ? "Other" : watchedCoApplicantRelation}
+                      onChange={(e) => {
+                        const selected = e.target.value;
+                        if (selected === "Other") {
+                          setManualCoApplicantRelationMode(true);
+                          setValue("coApplicantRelation", "", { shouldValidate: false });
+                        } else {
+                          setManualCoApplicantRelationMode(false);
+                          setValue("coApplicantRelation", selected, { shouldValidate: true });
+                        }
+                      }}
+                      className={errors.coApplicantRelation ? "border-destructive focus-visible:ring-destructive/30" : ""}
+                      disabled={isSubmitting}
+                    >
                       {CO_APPLICANT_RELATIONS.map((rel) => (
                         <option key={rel} value={rel}>
                           {rel}
                         </option>
                       ))}
                     </Select>
+                    {isOtherCoApplicantRelationSelected && (
+                      <div className="pt-1">
+                        <Input
+                          placeholder="Enter Co-Applicant relation..."
+                          className={`text-sm ${errors.coApplicantRelation ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+                          {...register("coApplicantRelation")}
+                          disabled={isSubmitting}
+                          autoFocus
+                        />
+                      </div>
+                    )}
                     {errors.coApplicantRelation && (
                       <p className="text-[11px] text-destructive">{errors.coApplicantRelation.message}</p>
                     )}
@@ -1100,6 +1180,7 @@ export default function NewLoanApplicationPage() {
                     coApplicantRelation: currentVals.coApplicantRelation?.trim() || "",
                     coApplicantDetails: currentVals.coApplicantDetails?.trim() || "",
                     branchRemarks: currentVals.branchRemarks?.trim() || "",
+                    sdmId: currentVals.sdmId?.trim() || undefined,
                     branchName: branchLabel,
                     counselorName: currentVals.counselorName?.trim() || "",
                   });
